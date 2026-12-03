@@ -2,7 +2,7 @@
 
 A two-stage stochastic MILP that chooses hourly price-quantity bids for a 1 MW / 2 MWh battery in the Danish DK1 day-ahead market. The bids are chosen against price scenarios built around a machine learning forecast, with and without a CVaR constraint. The strategy is compared with a deterministic predict-then-optimize strategy and with perfect foresight.
 
-Project work in Mathematics-Economics, Aarhus University (Autumn 2026). The LaTeX source of the thesis is in [`thesis/`](thesis/); the PDF is added as `thesis/main.pdf` when the repository is made public.
+Project work in Mathematics-Economics, Aarhus University (Autumn 2026). The thesis is [`thesis/thesis.pdf`](thesis/thesis.pdf), and its LaTeX source is in [`thesis/`](thesis/).
 
 ## The Problem
 
@@ -56,6 +56,7 @@ El-project/
 │   ├── requirements.txt
 │   └── README.md               # Detailed run order, inputs and outputs of every step
 ├── thesis/
+│   ├── thesis.pdf              # The thesis
 │   ├── main.tex, preamble.tex, references.bib
 │   └── figures/                # The three result figures
 ├── run_final.ps1               # Runs the final test-period pipeline (Windows, resumable)
