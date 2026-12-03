@@ -39,7 +39,7 @@ Perfect foresight earns 20% more than the deterministic strategy, while the stoc
 ## Repository Structure
 
 ```
-El-project/
+battery-bidding-dk1/
 ├── data/                       # Download scripts for Energi Data Service (data files not included)
 ├── ml/
 │   ├── 00_explore_data.py ...  # First run: numbered pipeline, steps 00-10
