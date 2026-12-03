@@ -1,0 +1,45 @@
+{
+ "run_name": "final",
+ "git_commit": "42a1033945dad9103a23782bbdb7788c1da3cf7b",
+ "git_dirty": false,
+ "config_file": "final_run_config.json",
+ "config_sha256": "0ecae1189bcc6f9723b99c35f5033ec271c619a76d7f12a9a6fbfb96a5103165",
+ "config": {
+  "comment": "Configuration of the final run. Read by ml/config.py when ELPRIS_RUN_CONFIG points here. Every value is decided in ml/output/final_run/plan_and_decisions.md, on the validation period only. Three stages: risk-neutral on all days; all six CVaR configurations on every third day; stage3_kappas for both alphas on the remaining days, until stage3_deadline (YYYY-MM-DD, the last day on which a stage 3 day is started). The pre-flight check refuses a value that is not a date.",
+  "name": "final",
+  "out_dir": "output/final_run",
+  "seed": 42,
+  "n_scenarios": 100,
+  "consumption_source": "realtime",
+  "library_start": "2023-07-01",
+  "library_mode": "rolling",
+  "centring": "none",
+  "mip_gap": 0.001,
+  "time_limit": 300,
+  "time_limit_cvar": 900,
+  "milp_options": {
+   "big_m": "hour",
+   "order_constraints": true,
+   "gurobi_params": {}
+  },
+  "alphas": [
+   0.1,
+   0.2
+  ],
+  "kappas": [
+   0.25,
+   0.5,
+   1.0
+  ],
+  "cvar_day_step": 3,
+  "fallback_on_bid_check": true,
+  "stage3_kappas": [
+   0.5,
+   1.0
+  ],
+  "stage3_deadline": "2026-11-06"
+ },
+ "written": "2026-10-08 14:27:10",
+ "copied_from": "C:\\Users\\Alex\\Desktop\\Projekt El - Kode\\ml\\output_v1\\imbalance_prices_test.parquet",
+ "sha256": "A8186D0DB8DD1466B9F862E1227D5F5BB207EDC095DD0101F3EA91C9619839A4"
+}

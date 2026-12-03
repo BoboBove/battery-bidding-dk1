@@ -1,0 +1,43 @@
+{
+ "run_name": "final",
+ "git_commit": "365bc60e77550ce4d1fec5b777b8ffb9e1bb9e34",
+ "git_dirty": true,
+ "config_file": "final_run_config.json",
+ "config_sha256": "b9d19cc2521c57d55d381965a2b5a410708e00bef4b7a3a258c5b852bfbf5912",
+ "config": {
+  "comment": "Configuration of the final run. Read by ml/config.py when ELPRIS_RUN_CONFIG points here. Every value is decided in ml/output/final_run/plan_and_decisions.md, on the validation period only. Three stages: risk-neutral on all days; all six CVaR configurations on every third day; stage3_kappas for both alphas on the remaining days, until stage3_deadline (YYYY-MM-DD, the last day on which a stage 3 day is started). The run refuses to start while stage3_deadline is the placeholder <DATE>.",
+  "name": "final",
+  "out_dir": "output/final_run",
+  "seed": 42,
+  "n_scenarios": 100,
+  "consumption_source": "realtime",
+  "library_start": "2023-07-01",
+  "library_mode": "rolling",
+  "centring": "none",
+  "mip_gap": 0.001,
+  "time_limit": 300,
+  "time_limit_cvar": 900,
+  "milp_options": {
+   "big_m": "hour",
+   "order_constraints": true,
+   "gurobi_params": {}
+  },
+  "alphas": [
+   0.1,
+   0.2
+  ],
+  "kappas": [
+   0.25,
+   0.5,
+   1.0
+  ],
+  "cvar_day_step": 3,
+  "fallback_on_bid_check": true,
+  "stage3_kappas": [
+   0.5,
+   1.0
+  ],
+  "stage3_deadline": "<DATE>"
+ },
+ "written": "2026-10-08 12:28:52"
+}

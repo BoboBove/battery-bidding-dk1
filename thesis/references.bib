@@ -1,0 +1,316 @@
+% =========================================================
+% Bibliography: Stochastic Day-Ahead Bidding for a Battery Storage Unit in DK1
+% =========================================================
+
+% ---- Electricity market context ----
+
+@online{nordpool_da,
+    author  = {{Nord Pool}},
+    title   = {Day-ahead market},
+    url     = {https://www.nordpoolgroup.com/en/the-power-market/Day-ahead-market/},
+    urldate = {2026-11-18}
+}
+
+@online{nordpool_sdac,
+    author  = {{Nord Pool}},
+    title   = {Single Day-Ahead Coupling ({SDAC})},
+    url     = {https://www.nordpoolgroup.com/en/the-power-market/Day-ahead-market/single-day-ahead-coupling/},
+    urldate = {2026-11-18}
+}
+
+@techreport{forsyningstilsynet2024,
+    author      = {{Danish Utility Regulator (Forsyningstilsynet)}},
+    title       = {The {Danish} Electricity and Natural Gas Markets 2024: National Report},
+    institution = {Forsyningstilsynet},
+    year        = {2025},
+    month     = {8},
+    address     = {Copenhagen, Denmark},
+    url         = {https://forsyningstilsynet.dk/Media/638924853153921019/2025%20National%20Report%20.pdf}
+}
+
+% ---- Battery storage economics and bidding ----
+
+@article{sioshansi2009,
+    author  = {Sioshansi, Ramteen and Denholm, Paul and Jenkin, Thomas and Weiss, Jurgen},
+    title   = {Estimating the value of electricity storage in {PJM}: Arbitrage and some welfare effects},
+    journal = {Energy Economics},
+    volume  = {31},
+    number  = {2},
+    pages   = {269--277},
+    year    = {2009},
+    doi     = {10.1016/j.eneco.2008.10.005}
+}
+
+@article{krishnamurthy2018,
+    author  = {Krishnamurthy, Dheepak and Uckun, Canan and Zhou, Zhi and Thimmapuram, Prakash R. and Botterud, Audun},
+    title   = {Energy Storage Arbitrage Under Day-Ahead and Real-Time Price Uncertainty},
+    journal = {IEEE Transactions on Power Systems},
+    volume  = {33},
+    number  = {1},
+    pages   = {84--93},
+    year    = {2018},
+    doi     = {10.1109/TPWRS.2017.2685347}
+}
+
+% ---- Electricity price forecasting (day-ahead) ----
+
+@article{lago2021,
+    author  = {Lago, Jesus and Marcjasz, Grzegorz and De Schutter, Bart and Weron, Rafa{\l}},
+    title   = {Forecasting day-ahead electricity prices: A review of state-of-the-art algorithms, best practices and an open-access benchmark},
+    journal = {Applied Energy},
+    volume  = {293},
+    pages   = {116983},
+    year    = {2021},
+    doi     = {10.1016/j.apenergy.2021.116983}
+}
+
+@article{nowotarski2018,
+    author  = {Nowotarski, Jakub and Weron, Rafa{\l}},
+    title   = {Recent advances in electricity price forecasting: A review of probabilistic forecasting},
+    journal = {Renewable and Sustainable Energy Reviews},
+    volume  = {81},
+    pages   = {1548--1568},
+    year    = {2018},
+    doi     = {10.1016/j.rser.2017.05.234}
+}
+
+% ---- Machine learning: gradient boosting, LightGBM ----
+
+@book{hastie2009,
+    author    = {Hastie, Trevor and Tibshirani, Robert and Friedman, Jerome},
+    title     = {The Elements of Statistical Learning: Data Mining, Inference, and Prediction},
+    edition   = {2},
+    publisher = {Springer},
+    address   = {New York, NY},
+    year      = {2009},
+    isbn      = {978-0-387-84857-0}
+}
+
+@inproceedings{ke2017,
+    author    = {Ke, Guolin and Meng, Qi and Finley, Thomas and Wang, Taifeng and Chen, Wei and Ma, Weidong and Ye, Qiwei and Liu, Tie-Yan},
+    title     = {{LightGBM}: A Highly Efficient Gradient Boosting Decision Tree},
+    booktitle = {Advances in Neural Information Processing Systems 30 (NeurIPS 2017)},
+    pages     = {3146--3154},
+    year      = {2017}
+}
+
+@inproceedings{grinsztajn2022,
+    author    = {Grinsztajn, L{\'e}o and Oyallon, Edouard and Varoquaux, Ga{\"e}l},
+    title     = {Why do tree-based models still outperform deep learning on typical tabular data?},
+    booktitle = {Advances in Neural Information Processing Systems 35 (NeurIPS 2022)},
+    year      = {2022}
+}
+
+% ---- Forecasting methodology and validation ----
+
+@book{hyndman2021,
+    author    = {Hyndman, Rob J. and Athanasopoulos, George},
+    title     = {Forecasting: Principles and Practice},
+    edition   = {3},
+    publisher = {OTexts},
+    address   = {Melbourne, Australia},
+    year      = {2021},
+    url       = {https://otexts.com/fpp3}
+}
+
+@article{diebold1995,
+    author  = {Diebold, Francis X. and Mariano, Roberto S.},
+    title   = {Comparing Predictive Accuracy},
+    journal = {Journal of Business \& Economic Statistics},
+    volume  = {13},
+    number  = {3},
+    pages   = {253--263},
+    year    = {1995},
+    doi     = {10.2307/1392185}
+}
+
+@article{diebold2015,
+    author  = {Diebold, Francis X.},
+    title   = {Comparing Predictive Accuracy, Twenty Years Later: A Personal Perspective on the Use and Abuse of {Diebold--Mariano} Tests},
+    journal = {Journal of Business \& Economic Statistics},
+    volume  = {33},
+    number  = {1},
+    year    = {2015},
+    doi     = {10.1080/07350015.2014.983236}
+}
+
+% ---- Hyperparameter tuning ----
+
+@inproceedings{bergstra2011,
+    author    = {Bergstra, James and Bardenet, R{\'e}mi and Bengio, Yoshua and K{\'e}gl, Bal{\'a}zs},
+    title     = {Algorithms for Hyper-Parameter Optimization},
+    booktitle = {Advances in Neural Information Processing Systems 24 (NeurIPS 2011)},
+    year      = {2011}
+}
+
+@inproceedings{akiba2019,
+    author    = {Akiba, Takuya and Sano, Shotaro and Yanase, Toshihiko and Ohta, Takeru and Koyama, Masanori},
+    title     = {{Optuna}: A Next-Generation Hyperparameter Optimization Framework},
+    booktitle = {Proceedings of the 25th ACM SIGKDD International Conference on Knowledge Discovery and Data Mining},
+    pages     = {2623--2631},
+    year      = {2019},
+    doi       = {10.1145/3292500.3330701}
+}
+
+% ---- Stochastic optimization and CVaR ----
+
+@book{birge2011,
+    author    = {Birge, John R. and Louveaux, Fran{\c{c}}ois},
+    title     = {Introduction to Stochastic Programming},
+    edition   = {2},
+    publisher = {Springer},
+    address   = {New York, NY},
+    year      = {2011},
+    isbn      = {978-1-4614-0236-7}
+}
+
+@article{rockafellar2000,
+    author  = {Rockafellar, R. Tyrrell and Uryasev, Stanislav},
+    title   = {Optimization of Conditional Value-at-Risk},
+    journal = {Journal of Risk},
+    volume  = {2},
+    number  = {3},
+    pages   = {21--42},
+    year    = {2000}
+}
+
+@book{conejo2010,
+    author    = {Conejo, Antonio J. and Carri{\'o}n, Miguel and Morales, Juan M.},
+    title     = {Decision Making Under Uncertainty in Electricity Markets},
+    series    = {International Series in Operations Research \& Management Science},
+    publisher = {Springer},
+    address   = {New York, NY},
+    year      = {2010},
+    isbn      = {978-1-4419-7420-4},
+    doi       = {10.1007/978-1-4419-7421-1}
+}
+
+@book{shapiro2009,
+    author    = {Shapiro, Alexander and Dentcheva, Darinka and Ruszczy{\'n}ski, Andrzej},
+    title     = {Lectures on Stochastic Programming: Modeling and Theory},
+    series    = {MPS-SIAM Series on Optimization},
+    number    = {9},
+    publisher = {SIAM},
+    address   = {Philadelphia, PA},
+    year      = {2009},
+    isbn      = {978-0-898716-87-0}
+}
+@book{bertsimas1997,
+    author    = {Bertsimas, Dimitris and Tsitsiklis, John N.},
+    title     = {Introduction to Linear Optimization},
+    publisher = {Athena Scientific},
+    address   = {Belmont, MA},
+    year      = {1997}
+}
+
+@manual{gurobi_manual,
+    author  = {{Gurobi Optimization, LLC}},
+    title   = {Gurobi Optimizer Reference Manual},
+    year    = {2026},
+    url     = {https://docs.gurobi.com/projects/optimizer/en/current/reference/attributes/model.html},
+    urldate = {2026-09-25}
+}
+
+@online{esett_handbook,
+    author  = {{eSett Oy}},
+    title   = {Nordic Imbalance Settlement Handbook: Instructions and Rules for Market Participants},
+    version = {5.4},
+    date    = {2026-06-01},
+    url     = {https://www.esett.com/handbook/},
+    urldate = {2026-09-25}
+}
+
+@online{energinet_forecasts,
+    author  = {{Energinet}},
+    title   = {Forecasts\_Hour: Wind and Solar Power Forecasts},
+    year    = {2026},
+    url     = {https://api.energidataservice.dk/meta/dataset/Forecasts_Hour},
+    urldate = {2026-09-27}
+}
+
+@online{epex_15min,
+    author  = {{EPEX SPOT}},
+    title   = {15-minute Products in Market Coupling},
+    year    = {2025},
+    url     = {https://www.epexspot.com/en/15-minute-products-market-coupling},
+    urldate = {2026-09-29}
+}
+
+@online{energinet_settlement,
+  author  = {{Energinet}},
+  title   = {ProductionConsumptionSettlement -- dataset metadata},
+  url     = {https://api.energidataservice.dk/meta/dataset/ProductionConsumptionSettlement},
+  urldate = {2026-10-03},
+  note    = {Energi Data Service}
+}
+
+@online{energinet_realtime,
+  author  = {{Energinet}},
+  title   = {ElectricityProdex5MinRealtime -- dataset metadata},
+  url     = {https://api.energidataservice.dk/meta/dataset/ElectricityProdex5MinRealtime},
+  urldate = {2026-10-07},
+  note    = {Energi Data Service}
+}
+% ---- Sources added November 2026 (checked against the sources 2026-11-18) ----
+
+@article{bergman2002,
+    author  = {Bergman, Lars},
+    title   = {The {Nordic} electricity market -- continued success or emerging problems?},
+    journal = {Swedish Economic Policy Review},
+    volume  = {9},
+    pages   = {51--86},
+    year    = {2002},
+    url     = {https://government.se/contentassets/e5b8dabba9024522bdc551c9c62c0ee8/lars-bergman-the-nordic-electricity-market---continued-success-or-emerging-problems},
+    urldate = {2026-11-18}
+}
+
+@online{nordpool_history,
+    author  = {{Nord Pool}},
+    title   = {The establishment and evolution of the {Pan-European} Electricity Market},
+    url     = {https://nordpoolgroup.com/link/1788fb311b7d49af83616d9536e986d6.aspx},
+    urldate = {2026-11-18}
+}
+
+@online{dst2025,
+    author  = {{Danmarks Statistik}},
+    title   = {Befolkningen er tæt på 6 mio.},
+    date    = {2025-02-11},
+    url     = {https://www.dst.dk/da/Statistik/nyheder-analyser-publ/nyt/NytHtml?cid=52701},
+    urldate = {2026-11-18}
+}
+
+@report{ens2025batterier,
+    author      = {{Danish Energy Agency (Energistyrelsen)}},
+    title       = {Analyseforudsætninger til {Energinet} 2025 -- Ellagring: Batterier},
+    type        = {Baggrundsnotat},
+    institution = {Energistyrelsen},
+    date        = {2025-11},
+    url         = {https://ens.dk/media/7604/download},
+    urldate     = {2026-11-18}
+}
+
+@online{doi_bornholm,
+    author  = {{Danish Offshore Industry}},
+    title   = {New giant battery ensures stability in the electricity grid on {Bornholm}},
+    date    = {2025-05-13},
+    url     = {https://www.doi.dk/en/vindkraft/artikel/nyt-kaempebatteri-sikrer-stabilitet-i-elnettet-paa-bornholm},
+    urldate = {2026-11-18}
+}
+
+@online{taiyang_kvosted,
+    author       = {Bhambhani, Anu},
+    title        = {Northern {Europe}'s `{Largest}' Combined Solar \& Battery Park Online},
+    organization = {TaiyangNews},
+    date         = {2026-02-02},
+    url          = {https://taiyangnews.info/markets/northern-europe-largest-combined-solar-and-battery-park-online},
+    urldate      = {2026-11-18}
+}
+
+@report{ens2025energistatistik,
+    author      = {{Danish Energy Agency (Energistyrelsen)}},
+    title       = {Energistatistik 2024},
+    institution = {Energistyrelsen},
+    year        = {2025},
+    url         = {https://ens.dk/media/7426/download},
+    urldate     = {2026-11-18}
+}

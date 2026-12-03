@@ -1,0 +1,37 @@
+{
+ "run_name": "final",
+ "git_commit": "365bc60e77550ce4d1fec5b777b8ffb9e1bb9e34",
+ "git_dirty": false,
+ "config_file": "final_run_config.json",
+ "config_sha256": "7e66270d79d70114afa54e4a693f55911b4a9b66a1692c233d519519992f6ec6",
+ "config": {
+  "comment": "Configuration of the final run. Read by ml/config.py when ELPRIS_RUN_CONFIG points here. Every value is decided in ml/output/final_run/plan_and_decisions.md, on the validation period only. The CVaR part is option a of the plan (6 configurations on every third day); for option b set cvar_day_step to 1, for option c set cvar_day_step to 1 and kappas to [0.5, 1.0].",
+  "name": "final",
+  "out_dir": "output/final_run",
+  "seed": 42,
+  "n_scenarios": 100,
+  "consumption_source": "realtime",
+  "library_start": "2023-07-01",
+  "library_mode": "rolling",
+  "centring": "none",
+  "mip_gap": 0.001,
+  "time_limit": 300,
+  "time_limit_cvar": 900,
+  "milp_options": {
+   "big_m": "hour",
+   "order_constraints": true,
+   "gurobi_params": {}
+  },
+  "alphas": [
+   0.1,
+   0.2
+  ],
+  "kappas": [
+   0.25,
+   0.5,
+   1.0
+  ],
+  "cvar_day_step": 3
+ },
+ "written": "2026-10-08 12:09:13"
+}

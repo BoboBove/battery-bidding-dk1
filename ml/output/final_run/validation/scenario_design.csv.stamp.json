@@ -1,0 +1,16 @@
+{
+ "run_name": "final",
+ "git_commit": "2a7de77879bfb0563a907f6ab86e93fb219e329e",
+ "git_dirty": true,
+ "config_file": "final_run_config.json",
+ "config_sha256": "e2e0347ff91bd8806200027cc95263b10c327ecdba8e077bb458b8dc4fede39e",
+ "config": {
+  "comment": "Configuration of the final run. Read by ml/config.py when ELPRIS_RUN_CONFIG points here. Decisions and evidence: ml/output/final_run/plan_and_decisions.md. Status: Step 1 only (consumption source); the scenario design and the solver settings are still the v1 values.",
+  "name": "final",
+  "out_dir": "output/final_run",
+  "seed": 42,
+  "n_scenarios": 100,
+  "consumption_source": "realtime"
+ },
+ "written": "2026-10-07 13:31:12"
+}

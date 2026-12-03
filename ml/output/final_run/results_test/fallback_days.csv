@@ -1,0 +1,10 @@
+strategy / configuration,MILPs,check failures (MILPs),largest mismatch (DKK),fallback days,dates
+S risk-neutral,363,0,0.0,0,-
+CVaR^max a=0.10,363,0,0.0,0,-
+S a=0.10 k=0.25,121,0,0.0,0,-
+S a=0.10 k=0.50,363,0,0.0,0,-
+S a=0.10 k=1.00,363,2,0.03483828761139151,1,2025-02-12
+CVaR^max a=0.20,363,0,0.0,0,-
+S a=0.20 k=0.25,121,0,0.0,0,-
+S a=0.20 k=0.50,363,0,0.0,0,-
+S a=0.20 k=1.00,363,1,0.010878208855147047,0,-

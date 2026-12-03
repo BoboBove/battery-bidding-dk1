@@ -1,0 +1,16 @@
+# Packages for the optimization run (steps 9 and 10, check_setup.py) and the diagnostics, pinned to
+# the exact versions on the Mac where the code was developed (Python 3.13).
+# Install with: python -m pip install -r ml/requirements.txt
+numpy==2.2.4
+pandas==2.2.3
+pyarrow==25.0.0
+scipy==1.15.2
+gurobipy==13.0.1
+
+# Packages for the forecasting pipeline (steps 0-8 and the data scripts). The versions used on the
+# Mac are not recorded, so these are pinned to the versions installed on the Windows PC
+# (Python 3.11) on 2026-10-03. A refit here may therefore differ slightly from the Mac.
+matplotlib==3.10.1
+lightgbm==4.7.0
+optuna==4.8.0
+requests==2.32.3

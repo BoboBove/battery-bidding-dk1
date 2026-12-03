@@ -1,0 +1,5 @@
+the days,days
+bids identical to x^D (quantity-only),16
+"quantity-only, other quantities than x^D",142
+"price-dependent bids, cleared position equals x^D",7
+"price-dependent bids, cleared position differs from x^D",198

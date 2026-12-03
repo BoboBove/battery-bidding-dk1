@@ -1,0 +1,11 @@
+quantity,value
+sum(S - D) / sum(D),-0.007831758321639624
+sum(S - EV) / sum(D),-7.308158181072223e-05
+sum(PF - S) / sum(D),0.20859528426194093
+sum(PF - D) / sum(D),0.20076352594030136
+"sum(S - D), DKK",-3482.203281620829
+"sum(EV - D), DKK",-3449.7093111028435
+"sum(S - D), DKK, Nov-Feb",241.11669343914463
+"sum(PF - D) / sum(D), Nov-Feb",0.5143638360932067
+"sum(S - D), DKK, Mar-Oct",-3723.3199750599724
+"sum(PF - D) / sum(D), Mar-Oct",0.12278526594184373

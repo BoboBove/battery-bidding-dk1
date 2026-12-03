@@ -1,0 +1,5 @@
+strategy,days ending above e_init,"energy left above e_init, sum over days (MWh)",the same valued at the day's mean actual price (DKK),as a share of the strategy's profit
+PF,0,0.0,0.0,0.0
+D,0,0.0,0.0,0.0
+EV,0,0.0,0.0,0.0
+S,2,0.9999999999999998,211.72747616249995,0.0004799511712320289

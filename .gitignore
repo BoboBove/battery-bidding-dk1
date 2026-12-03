@@ -1,0 +1,48 @@
+__pycache__/
+.venv/
+venv/
+.DS_Store
+._*
+*.tmp
+*.zip
+data/*.parquet
+ml/output/*.parquet
+ml/output/*.npz
+ml/output/optimization_days/
+ml/output/diagnostics/optimization_days_demeaned/
+ml/output/diagnostics/tight_gap_days/
+# v1 results, frozen copy of ml/output/ (the large files are listed with their hashes in ml/output_v1_manifest.csv)
+ml/output_v1/*.parquet
+ml/output_v1/*.npz
+ml/output_v1/optimization_days/
+ml/output_v1/diagnostics/optimization_days_demeaned/
+ml/output_v1/diagnostics/tight_gap_days/
+# final run
+ml/output/final_run/**/*.parquet
+ml/output/final_run/**/*.npz
+ml/output/final_run/logs/
+ml/output/final_run/**/optimization_days*/
+ml/output/final_run/**/solver_pilot/*.npz
+ml/output/final_run/trial/
+# thesis: LaTeX build files, sources (copyrighted PDFs), archive, student number
+thesis/*.aux
+thesis/*.bbl
+thesis/*.bcf
+thesis/*.blg
+thesis/*.fdb_latexmk
+thesis/*.fls
+thesis/*.log
+thesis/*.out
+thesis/*.run.xml
+thesis/*.synctex.gz
+thesis/*.toc
+thesis/Kilder/
+thesis/_arkiv/
+thesis/studentinfo.tex
+# kept locally, not in the repository
+desktop_files/
+reorg_*
+# the thesis PDF is added by hand, without the student number, when the repository is made public
+thesis/main.pdf
+# local Claude Code settings and hooks
+.claude/

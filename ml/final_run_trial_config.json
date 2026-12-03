@@ -1,0 +1,21 @@
+{
+  "comment": "Trial run of the final-run scripts on validation days: the same settings as ml/final_run_config.json, but short time limits and its own output folder (not tracked by git). Used only to check that every step runs; its numbers mean nothing.",
+  "name": "trial",
+  "out_dir": "output/final_run/trial",
+  "seed": 42,
+  "n_scenarios": 100,
+  "consumption_source": "realtime",
+  "library_start": "2023-07-01",
+  "library_mode": "rolling",
+  "centring": "none",
+  "mip_gap": 0.001,
+  "time_limit": 20,
+  "time_limit_cvar": 20,
+  "milp_options": {"big_m": "hour", "order_constraints": true, "gurobi_params": {}},
+  "alphas": [0.1, 0.2],
+  "kappas": [0.25, 0.5, 1.0],
+  "cvar_day_step": 3,
+  "fallback_on_bid_check": true,
+  "stage3_kappas": [0.5, 1.0],
+  "stage3_deadline": "2099-12-31"
+}

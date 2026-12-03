@@ -1,0 +1,14 @@
+{
+ "centring": "none",
+ "library": "rolling",
+ "start": "2023-07-01",
+ "crps": 98.992064885289,
+ "lowest_crps": 98.992064885289,
+ "lowest_crps_variant": [
+  "none",
+  "rolling",
+  "2023-07-01"
+ ],
+ "tied_variants": 4,
+ "v1_check_largest_difference": 1.1102230246251565e-16
+}

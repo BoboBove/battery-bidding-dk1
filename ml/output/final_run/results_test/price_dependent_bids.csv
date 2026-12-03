@@ -1,0 +1,4 @@
+side,price-dependent bids,mean quantity (MW),median share of scenarios accepting,cleared on the actual price
+buy,354,0.6559601032294066,0.02,2
+sell,22,0.7972727272727272,0.99,19
+both,376,0.6642283950617285,0.02,21

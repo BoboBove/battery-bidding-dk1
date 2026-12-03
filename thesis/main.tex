@@ -1,0 +1,1892 @@
+\documentclass[11pt,a4paper]{article}
+
+\input{preamble}
+
+% ---- Metadata ----
+\title{Stochastic Day-Ahead Bidding for a Battery Storage Unit in DK1}
+% The student number is kept out of git: thesis/studentinfo.tex (ignored) holds
+% \renewcommand{\studentnumber}{ <number>}. Without the file only the name is shown.
+\newcommand{\studentnumber}{}
+\IfFileExists{studentinfo.tex}{\input{studentinfo}}{}
+\author{Alex Bove\studentnumber\\\\Aarhus University\\Project in Mathematics-Economics\\\\\\
+Supervisor: Steen Friis Møller}
+\date{4th of December 2026}
+
+\begin{document}
+
+% =========================================================
+% FRONT MATTER (no page number on title, roman elsewhere)
+% =========================================================
+
+\pagenumbering{gobble}
+\maketitle
+\newpage
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+% ---------------------------------------------------------
+\section*{Declaration of AI Use}
+% ---------------------------------------------------------
+
+I have used the AI language model Claude (Anthropic) during the
+preparation of this project. It was used to suggest formulations
+and edit the language of the text, which I have rewritten in my own
+words, to write and debug Python code, to format the LaTeX source,
+and to find bibliographic details and passages in the cited
+sources. All mathematical content, model formulation, data
+analysis, and intellectual contributions are my own. I have read
+all cited sources and checked the claims that cite them. I take
+full responsibility for the final text.
+
+\newpage
+
+% ---------------------------------------------------------
+\section*{Abstract}
+% ---------------------------------------------------------
+
+This project compares four day-ahead bidding strategies for a 1~MW / 2~MWh battery in the
+Danish DK1 bidding zone: perfect foresight, a deterministic strategy based on a point forecast,
+an expected-value strategy based on the mean of the scenarios, and a stochastic strategy that
+submits price-quantity bids chosen against 100 price scenarios, with and without a CVaR
+constraint. The point forecast comes from a Light Gradient Boosting Machine (LightGBM) model,
+which is recalibrated daily. The scenarios come from a rolling bootstrap of its past daily
+errors. All design choices are made on the validation period, but a first run had already
+seen the test year, and one rule was added with knowledge of its result. On the test year from October 2024 to September 2025, the
+forecast has a 28\% lower mean absolute error than a naive forecast, and the scenarios are
+slightly too narrow, mainly in winter. The stochastic strategy earns 0.8\% less than the
+deterministic one, and the difference is not statistically significant. Its in-sample gain of
+0.26\% does not appear on the actual prices, and its price-dependent bids rarely change what
+clears. It also has worse bad days than the deterministic strategy. A CVaR constraint of medium
+tightness removes this extra downside at a cost of about 1\% of profit, while the tightest
+setting costs 7 to 13\%. Perfect foresight earns 20\% more than the deterministic strategy, so
+in this setting better forecasts matter far more than a stochastic bidding model.
+\newpage
+
+% ---------------------------------------------------------
+\section*{Dansk resumé}
+% ---------------------------------------------------------
+
+Dette projekt sammenligner fire budstrategier på day-ahead-markedet for et batteri på 1~MW /
+2~MWh i det danske prisområde DK1: perfekt viden om priserne, en deterministisk strategi, der
+planlægger batteriet ud fra en punktprognose, en strategi baseret på forventet værdi, der
+planlægger det ud fra gennemsnittet af scenarierne, og en stokastisk strategi, der afgiver
+pris-mængde-bud valgt ud fra 100 prisscenarier, med og uden en CVaR-begrænsning. Punktprognosen
+kommer fra en Light Gradient Boosting Machine-model (LightGBM), der genkalibreres dagligt.
+Scenarierne kommer fra et rullende bootstrap af dens tidligere daglige fejl. Alle designvalg er
+truffet på valideringsperioden, men en første kørsel havde allerede set teståret, og én
+regel blev tilføjet med kendskab til dens resultat. I teståret fra oktober 2024 til september 2025 har prognosen en 28\%
+lavere gennemsnitlig absolut fejl end en naiv prognose, og scenarierne er en smule for smalle,
+især om vinteren. Den stokastiske strategi tjener 0,8\% mindre end den deterministiske, og
+forskellen er ikke statistisk signifikant. Gevinsten på 0,26\% i modellen viser sig ikke på de
+faktiske priser, og de prisafhængige bud ændrer sjældent markedsclearingen. Den stokastiske
+strategi har også dårligere dårlige dage end den deterministiske. En moderat stram
+CVaR-begrænsning fjerner denne ekstra nedsiderisiko på bekostning af omkring 1\% af profitten,
+mens den strammeste indstilling koster 7 til 13\%. Perfekt viden giver 20\% mere end den
+deterministiske strategi, så her betyder bedre prognoser langt mere end en stokastisk budmodel.
+\newpage
+
+% ---------------------------------------------------------
+\tableofcontents
+\newpage
+
+% =========================================================
+% MAIN MATTER (arabic page numbers starting at 1)
+% =========================================================
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+% ==========================================================
+\section{Introduction}
+% ==========================================================
+
+Day-ahead prices in the western Danish bidding zone DK1 fluctuate
+substantially within a day. In 2024, 375 hours cleared at negative prices,
+and on 12 December 2024 the daily average price reached about 395~EUR/MWh
+\citep{forsyningstilsynet2024}. A battery operator can earn money from
+these swings by charging in cheap hours and discharging in expensive ones,
+but the bids for a day must be submitted before its prices are known. The
+Danish Energy Agency's 2024 assumptions expected battery capacity to reach
+700~MW in 2050. With far more projects now in the pipeline, the agency
+expects 700~MW already in 2028, so battery storage in Denmark is growing
+much faster than expected \citep{ens2025batterier}.
+
+This project investigates how a stochastic day-ahead bidding strategy,
+built on machine learning (ML) scenarios and a Conditional Value-at-Risk
+(CVaR) constraint, performs against a deterministic baseline and a
+perfect-foresight upper bound on DK1 data. It builds on two studies. We
+follow the point-forecasting best practices of \citet{lago2021}, and we
+take the battery model, the structure of the price-quantity bids and the
+comparison of stochastic and deterministic bidding from
+\citet{krishnamurthy2018}, who tested it on prices from the California
+Independent System Operator (CAISO). We extend their framework in two
+ways. Our scenarios come from a gradient boosting forecast with residual
+bootstrapping rather than from autoregressive integrated moving average
+(ARIMA) models, and our bidding optimization has a CVaR constraint. Both
+are standard methods, so the contribution lies in combining them with the
+bidding model and testing the result on Danish market data.
+
+The project draws on linear and mixed-integer programming, convex
+optimization and machine learning from the programme's courses (Section~\ref{sec:overview}). The point forecasts come
+from LightGBM, and Gurobi solves the optimization problems. We use both as
+black boxes and do not describe their internal algorithms. Two-stage
+stochastic programming and CVaR are taken from the literature
+\citep{birge2011, rockafellar2000}.
+
+Sections~\ref{sec:background} and~\ref{sec:data} describe the market, the
+literature and the data, and Section~\ref{sec:methodology} presents the
+strategies, the forecast, the scenarios and the optimization models.
+Sections~\ref{sec:forecast-results} and~\ref{sec:bidding-results} report
+the results and Section~\ref{sec:conclusion} concludes.
+Appendix~\ref{app:first-run} describes a first run of the model,
+Appendix~\ref{app:impl} gives implementation details and
+Appendix~\ref{app:notation} lists the notation.
+
+% ==========================================================
+\section{Background}
+\label{sec:background}
+% ==========================================================
+
+\subsection{The Danish day-ahead market}
+
+DK1 is the western Danish bidding zone (Jutland and Funen) and DK2
+the eastern. Both are
+operated by Energinet, the single Danish transmission system operator
+\citep{forsyningstilsynet2024}, but clear at separate zonal prices in
+the day-ahead auction \citep{nordpool_da}. Before the European market coupling, Denmark, Finland, Norway and Sweden
+integrated their national electricity markets between 1996 and 2000 and
+introduced competition in generation and retail sales
+\citep{bergman2002, nordpool_history}.
+
+Day-ahead trading is a daily sealed-bid auction. Participants submit
+hourly bids and offers to Nord Pool by 12:00 CET on the day before
+delivery. In the Single Day-Ahead Coupling, the pan-European EUPHEMIA
+algorithm then clears all coupled bidding zones at once to maximize social
+welfare \citep{nordpool_sdac}. Prices are typically published around
+12:45 CET, and each hourly zonal price applies to all cleared bids within
+the zone \citep{nordpool_sdac}.
+
+In 2024, electricity consumption in the Danish wholesale market grew to
+38.1~TWh, an average load of roughly 4,350~MW. The regulator links the
+growth to electrification and to lower prices after 2022
+\citep[p.~9]{forsyningstilsynet2024}, and electricity now makes up almost 20\% of final energy consumption
+\citep[p.~30]{ens2025energistatistik}. The 38.1~TWh covers all of Denmark,
+not only DK1. For scale, our 2~MWh battery holds half the
+annual consumption of the 4,000~kWh reference household that the
+regulator uses to compute retail electricity prices \citep[note to Fig.~6]{forsyningstilsynet2024}.
+
+DK1 sits between the hydro-dominated Nordic market and the thermal- and
+renewable-heavy Central European market and is a transit zone between
+them \citep{forsyningstilsynet2024}. Its prices respond both to local wind
+generation, which can push them below zero, and to continental
+fundamentals such as gas prices. In 2022 the European gas crisis lifted
+the annual average day-ahead price in DK1 to about 219~EUR/MWh, computed
+from the Energi Data Service prices of Section~\ref{sec:data}. By 2024 the
+average had fallen back to 70.6~EUR/MWh, but short-term volatility
+remained high \citep{forsyningstilsynet2024}. This volatility is what
+storage earns its money from \citep{sioshansi2009}.
+
+\subsection{Battery storage as a day-ahead price-taker}
+
+Under the price-taker assumption (Section~\ref{sec:overview}), the operator
+faces a pure timing problem. It buys at low prices, stores the energy at
+some round-trip efficiency loss, and sells at high prices. The margin per cycle
+is the price spread minus the efficiency loss.
+
+A standard reference on battery arbitrage is \citet{sioshansi2009}, who
+estimate the arbitrage value of a price-taking battery in PJM over
+2002--2007 with perfect foresight. Three of their findings carry over to
+our setting. The value depends on the spread between off-peak and
+on-peak prices. Most of it comes from arbitrage within the day, and
+4~hours of storage capture more than half of it. Finally, perfect foresight
+overstates the realized value, although for 12~hours of storage a simple
+two-week backcasting rule already captures roughly 85\% of it. This
+project measures the gap between perfect foresight and realized profit.
+The spread is large in DK1. In the Energi Data Service prices of
+Section~\ref{sec:data}, the difference between the highest and the
+lowest price of a day averaged 848~DKK/MWh from 2021 to September
+2025, about as much as the average price of 822~DKK/MWh.
+
+Our battery has 1~MW of power and 2~MWh of capacity, a duration of two
+hours. \citet[Sec.~IV]{krishnamurthy2018} use a 50~MW / 50~MWh battery in
+Case~I and a 25~MW / 50~MWh battery in Case~II, so our battery has the
+duration of their Case~II, although their 130-day test on historical
+prices (Case~III) uses a one-hour battery. Danish installations are much
+larger, for example EWII's 30~MW / 43~MWh battery at Hasle on Bornholm
+\citep{doi_bornholm} and European Energy's 50~MW / 200~MWh battery at
+Kvosted, in operation since December 2025 \citep{taiyang_kvosted}.
+
+\subsection{Stochastic bidding under price uncertainty}
+
+The closest precedent in the literature is \citet{krishnamurthy2018}, who
+choose a battery's day-ahead bids by stochastic programming over a set of
+price scenarios. The bids are fixed before the market clears. The
+scenario then decides which bids are accepted and therefore how the
+battery is dispatched. They call this stochastic programming without recourse and
+handle the real-time market in a separate step. Their scenarios come from
+a seasonal ARIMA point forecast, a probabilistic layer and Monte Carlo
+sampling that keeps the correlation between hours, reduced to a tractable
+number of scenarios. In a 130-day case study on CAISO prices, their
+stochastic model gives a higher combined day-ahead and real-time profit
+than a deterministic quantity-only benchmark, but also a higher variance.
+Part of the gain comes from the real-time market, where the battery
+corrects day-ahead positions it cannot deliver. With scenarios from their full
+forecasting pipeline, the stochastic model's day-ahead profit alone was
+below the benchmark's. This project has no real-time market, so that part
+of the gain is not available here.
+
+Our scenarios instead come from a machine learning forecast. In the
+benchmark of \citet[Sec.\ 6.1.1]{lago2021}, a deep neural network
+forecast more accurately than the LASSO-estimated autoregressive (LEAR)
+model in all five markets on linear error metrics such as the MAE, and a
+more accurate point forecast should give tighter price scenarios. We use
+gradient boosting rather than a neural network
+(Section~\ref{sec:forecasting}) and do not test it against LEAR. Our
+optimization also adds a CVaR constraint on the scenario profit.
+\citet{krishnamurthy2018} maximize expected profit and mention risk
+preferences as an extension, but an operator whose financing penalizes
+large losses needs protection against them. The CVaR formulation of
+\citet{rockafellar2000} expresses such a constraint with linear
+constraints only. Sections~\ref{sec:forecast-results}
+and~\ref{sec:bidding-results} test whether the scenarios are well
+calibrated and what the constraint costs in profit.
+
+% ==========================================================
+\newpage
+\section{Data}
+\label{sec:data}
+
+All data comes from Energinet's open data platform Energi Data Service and covers the DK1
+bidding zone. Table~\ref{tab:data_sources} lists the series. We use the prices in DKK/MWh as
+published and do not convert currencies.
+The prices are hourly and end on 30 September 2025. From delivery day
+1 October 2025, the Single Day-Ahead Coupling, which DK1 is part of,
+trades in 15-minute periods instead of hours \citep{epex_15min}. We stop
+the data at the switch so that the whole period uses hourly prices.
+
+\begin{table}[htbp]
+\centering
+\caption{Data series from Energi Data Service, DK1. Dates are delivery dates in Danish
+time.}
+\label{tab:data_sources}
+\footnotesize
+\begin{tabular}{@{}p{2.6cm}p{5.2cm}p{3.4cm}@{}}
+\toprule
+Series & Dataset and column & Period \\
+\midrule
+Day-ahead price & \texttt{Elspotprices},\newline \texttt{SpotPriceDKK} & 1 Jan 2020 -- 30 Sep 2025 \\
+Wind and solar forecast & \texttt{Forecasts\_Hour},\newline \texttt{ForecastDayAhead} & 1 Dec 2020 -- 30 Sep 2025 \\
+Load (DK1 consumption) & \texttt{ElectricityProdex5MinRealtime},\newline production and exchange columns & 1 Dec 2020 -- 30 Sep 2025 \\
+Imbalance price, hourly & \texttt{RegulatingBalancePowerdata},\newline \texttt{ImbalancePriceDKK} & Test period, up to the hour from 12:00 on 4 Mar 2025 \\
+Imbalance price, 15 min & \texttt{ImbalancePrice},\newline \texttt{ImbalancePriceDKK} & Test period, from 13:00 on 4 Mar 2025 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The wind and solar forecasts come as three series: onshore wind, offshore wind and solar.
+The load is the total DK1 consumption including grid losses, which the
+dataset computes as production plus net exchange with the neighbouring areas
+\citep{energinet_realtime}.
+The forecasting model uses both the forecasts and the load with a lag of up to seven days
+(Section~\ref{sec:forecasting}), so both series start in December 2020 to have lagged values
+from 1 January 2021.
+The imbalance prices are only needed for the test period and are described in
+Section~\ref{sec:formulation}.
+
+\subsection{Periods}
+
+The data is split chronologically into a training, a validation and a test period
+(Table~\ref{tab:data_periods}). We use the validation period to tune the forecasting model,
+choose the scenario design and set the solver parameters
+(Sections~\ref{sec:scenarios} and~\ref{sec:formulation}). The test period
+is one full year and is used for every result in Sections~\ref{sec:forecast-results}
+and~\ref{sec:bidding-results}. We leave out 2020 because of the COVID-19 lockdowns. Its
+prices are only used as lagged inputs for the first days of 2021.
+
+\begin{table}[htbp]
+\centering
+\caption{Periods. Days are delivery days with 24 hours; the dropped days are the days on
+which the clocks change.}
+\label{tab:data_periods}
+\small
+\begin{tabular}{@{}lllccc@{}}
+\toprule
+Period & First day & Last day & Calendar days & Days used & Dropped \\
+\midrule
+Training   & 1 Jan 2021 & 31 Dec 2023 & 1,095 & 1,089 & 6 \\
+Validation & 1 Jan 2024 & 30 Sep 2024 & 274   & 273   & 1 \\
+Test       & 1 Oct 2024 & 30 Sep 2025 & 365   & 363   & 2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All hours are in Danish local time, and hour $t = 1$ is the hour from 00:00 to 01:00. On the
+days the clocks change, a day has 23 or 25 hours. The battery model works on 24-hour days, so
+we do not forecast or trade these nine days, and they are the only days we drop. Their prices still enter
+as inputs for the following days. Missing data alone never causes a day to be dropped. A
+23-hour day has no price for the hour from 02:00, which stays missing in the features of the
+days that use it, and on a 25-hour day we average the two prices for that hour.
+
+Table~\ref{tab:data_prices} summarizes the prices. The training period contains the 2022
+gas crisis and has a much higher level and spread than the two later periods. The test year
+is more volatile than the validation period, with a standard deviation of 431 against
+293~DKK/MWh.
+
+\begin{table}[htbp]
+\centering
+\caption{DK1 day-ahead prices per period, DKK/MWh.}
+\label{tab:data_prices}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Period & Mean & Median & Std.\ dev. & Min & Max & Negative hours \\
+\midrule
+Training   & 979.4 & 734.7 & 852.1 & $-3{,}277.4$ & 6{,}478.2 & 394 \\
+Validation & 483.4 & 482.5 & 292.9 & $-448.0$     & 2{,}536.0 & 352 \\
+Test       & 613.2 & 648.0 & 430.5 & $-284.7$     & 6{,}982.4 & 425 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Features}
+
+The forecasting model works in long format, with one row per delivery hour. Every input is known
+before the bids close at noon on day $d-1$ (Section~\ref{sec:forecasting}).
+Table~\ref{tab:data_features} lists the 114 features. The prices of the four lag days are
+entered as all 24 hourly values, so each hour of day $d$ sees the full price curves of those
+days. Wind, solar and load are also entered for the same hour on the lag day. Because the
+forecasting model is fitted on all hours at once, it also receives the hour of the day, the
+month and a dummy for Danish public holidays.
+
+\begin{table}[htbp]
+\centering
+\caption{Features of the forecasting model for delivery hour $h$ on day $d$.}
+\label{tab:data_features}
+\begin{tabular}{@{}lp{7.5cm}r@{}}
+\toprule
+Group & Content & Number \\
+\midrule
+Prices & All 24 hourly prices of days $d-1$, $d-2$, $d-3$ and $d-7$ & 96 \\
+Wind and solar & Day-ahead forecast of onshore wind, offshore wind and solar for hour $h$ on days $d-1$ and $d-7$ & 6 \\
+Load (DK1 consumption) & Real-time DK1 load in hour $h$ on days $d-2$ and $d-7$ & 2 \\
+Calendar & Hour of the day, month, public holiday dummy & 3 \\
+Weekday & One dummy per day of the week & 7 \\
+\midrule
+Total & & 114 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Some inputs are missing: the prices for the hour from 02:00 after a 23-hour day (480 values over all four
+lags), the wind and solar forecasts in hours where Energi Data Service has no value (between
+221 and 389 values per series from 2021 on), and 19 load values per lag. Fifteen of the
+latter fall in the test period, where the real-time dataset has two gaps and one hour with a
+negative total load, which cannot be right and is set to missing. The target
+price has no missing values. Nothing is imputed. The missing values are passed to LightGBM
+as they are.
+
+\newpage
+\section{Methodology}
+\label{sec:methodology}
+% ==========================================================
+
+\subsection{Overview, assumptions and choice of strategies}
+\label{sec:overview}
+
+The empirical comparison uses four bidding strategies. All of them are run
+over the test period, and we evaluate each strategy on its realized profit
+at the actual prices. \emph{Perfect foresight} (PF) knows the realized
+prices and solves a linear program (LP) for the dispatch. No operator can
+do this, so PF gives an upper bound on the day-ahead profit of any
+feasible dispatch. The \emph{deterministic} strategy (D) solves the same
+LP but uses the point forecast as if it were the true price. It is a
+natural baseline because it reflects a common way of making decisions
+without using probabilities. The \emph{expected-value} strategy (EV) solves
+the LP on the mean of the price scenarios. The \emph{stochastic} strategy
+(S) chooses price-quantity bids against scenarios around the point
+forecast to maximize expected profit. It comes in a risk-neutral and a
+risk-averse version, and the risk-averse version includes a CVaR
+constraint on the scenario profits. Inside the scenario model, the gain of
+the stochastic solution over the expected-value solution is the value of
+the stochastic solution (VSS). What perfect information would add on top
+is the expected value of perfect information (EVPI)
+\citep[Sec.\ 4.1--4.2]{birge2011}. Section~\ref{sec:formulation} gives the
+exact definitions.
+
+All four strategies share the following assumptions.
+\begin{itemize}
+    \item The operator is a price-taker, meaning its bids do not move the
+    clearing price. The 1~MW battery is small next to the hourly volumes
+    cleared in DK1, but we do not test the assumption.
+    \item The operator only trades in the day-ahead market. We do not model
+    the intraday, balancing and reserve markets (FCR, aFRR, mFRR),
+    although the operator of a real battery could bid into several of
+    them at once. The imbalance price is only used to settle differences
+    from the day-ahead position (Section~\ref{sec:formulation}).
+    \item The battery has a fixed efficiency of 0.9 when charging and when
+    discharging, and there is no degradation over time.
+    \item Each day starts with 1~MWh of energy stored and ends with at
+    least that much. That makes each day independent, so we solve them one
+    by one.
+    \item The time resolution is one hour, matching the day-ahead market up
+    to 30 September 2025 (Section~\ref{sec:data}).
+    \item We allow charging and discharging in the same hour
+    (Section~\ref{sec:formulation}).
+\end{itemize}
+Table~\ref{tab:strategies} shows how the strategies differ. The CVaR
+version of S adds three assumptions. The 100 scenarios are treated as the
+true distribution of the next day's prices, each with probability $1/S$.
+We pick the tail fraction $\alpha$ ourselves, as 0.10 or 0.20, rather than
+estimating it. We also set the CVaR threshold each day through $\kappa$,
+which ranges between the CVaR of the risk-neutral bids and the highest
+CVaR any bids can reach.
+
+\begin{table}[H]
+\centering
+\caption{How the four strategies differ. S has a risk-neutral and a CVaR
+version.}
+\label{tab:strategies}
+\footnotesize
+\begin{tabular}{@{}p{2.3cm}p{2.1cm}p{2.1cm}p{2.1cm}p{3.6cm}@{}}
+\toprule
+& PF & D & EV & S \\
+\midrule
+Price information & Realized prices & Point forecast & Scenario mean & 100 scenarios \\
+Bids & Dispatch, no bids & Quantity only & Quantity only & Price and quantity \\
+Problem & LP & LP & LP & MILP \\
+Objective & Profit & Forecast profit & Profit at the scenario mean & Expected profit; CVaR version: subject to $\mathrm{CVaR}_\alpha \ge \theta(\kappa)$ \\
+Imbalance settlement & No & No & No & When the cleared bids are infeasible \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+We choose the four strategies so that each comparison isolates one step.
+PF against D measures what the forecast errors cost. D against EV measures
+the effect of planning on the scenario mean instead of the point forecast.
+EV against S measures the effect of the price-dependent bids, which is the
+VSS on the actual prices. The CVaR version shows what protection against
+bad days costs. The LPs and the big-M constraints build on the course
+Linear Optimization. The MILPs and Gurobi build on Optimization with
+Python and Gurobi and on integer optimization from an earlier project. The
+LP form of CVaR builds on Convex Optimization. LightGBM and the split into
+training, validation and test periods build on Machine Learning. The
+Diebold--Mariano test and the residual bootstrap are not covered by a
+course; we use them as \citet{lago2021} and \citet{hyndman2021} do.
+Two-stage stochastic programming, the VSS and the EVPI are not covered by
+a course either and are taken from \citet{birge2011}. CVaR is taken from
+\citet{rockafellar2000} and was treated further in Decision Modelling.
+
+\subsection{Point forecasting via gradient boosting}
+\label{sec:forecasting}
+
+\subsubsection{Why gradient boosting and LightGBM}
+
+Gradient boosting adds trees one at a time, each fitted to the
+negative gradient of the loss of the current ensemble
+\citep[Sec.\ 10.10]{hastie2009}. The choice of boosting rests mainly on
+empirical evidence. On medium-sized tabular datasets, tree-based models,
+gradient boosting among them, outperform deep learning models in the
+large-scale benchmark of \citet{grinsztajn2022}. Our data is tabular,
+with about 35,000 hourly rows in a four-year window, the same order of
+magnitude as their datasets of about 10,000 samples, though theirs are
+not time series. DK1 prices also respond non-linearly to wind, solar
+production and consumption, and the response differs between market
+regimes such as the 2022 gas crisis. Trees capture such interactions
+without us having to specify them. Gas prices are not among our
+features, so the model can only pick up gas-driven regimes indirectly.
+We do not claim that gradient boosting is the most accurate method for
+day-ahead price forecasting: the benchmark of \citet{lago2021} compares
+a LEAR model with a deep neural network and does not include gradient
+boosting.
+
+Within the gradient boosting family we use LightGBM, which
+\citet{ke2017} report trains substantially faster than XGBoost with
+almost the same accuracy. Speed matters here because the model is refit
+once per Optuna trial and once per day in the daily recalibration, both
+in the test period and when the residual library is built
+(Section~\ref{sec:scenarios}). The tree complexity is tuned on the
+validation set, and the number of trees set by early stopping on it
+\citep[Sec.\ 10.12]{hastie2009}.
+
+\subsubsection{Hyperparameter tuning}
+
+The hyperparameters in Table~\ref{tab:tuning} are tuned with Optuna
+\citep{akiba2019} and its default Tree-structured Parzen Estimator
+\citep{bergstra2011}, on the validation mean absolute error (MAE) of a
+model fitted on the training period. We run 50 trials with seed 42, and
+in each trial trees are added until the validation MAE has not improved
+for 100 trees, up to 3,000. The best trial reaches a validation MAE of
+138.5~DKK/MWh with 2,013 trees. This model is fitted once on the training
+period. With the daily recalibration of Section~\ref{sec:forecasting}, the
+validation MAE is 134.6~DKK/MWh (Table~\ref{tab:forecast}). The daily refits in the test period use
+these values and this number of trees, without early stopping.
+
+\begin{table}[htbp]
+\centering
+\caption{LightGBM hyperparameters: search space and chosen values.
+The loss is MAE (LightGBM objective \texttt{l1}), with row sampling in
+every iteration.}
+\label{tab:tuning}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Hyperparameter & Range & Scale & Chosen \\
+\midrule
+\texttt{learning\_rate}    & 0.01 -- 0.2          & log     & 0.0347 \\
+\texttt{num\_leaves}       & 15 -- 255            & integer & 109 \\
+\texttt{max\_depth}        & 3 -- 12              & integer & 6 \\
+\texttt{min\_data\_in\_leaf} & 20 -- 500         & integer & 43 \\
+\texttt{feature\_fraction} & 0.5 -- 1.0           & linear  & 0.960 \\
+\texttt{bagging\_fraction} & 0.5 -- 1.0           & linear  & 0.589 \\
+\texttt{lambda\_l1}        & $10^{-8}$ -- 10      & log     & $1.3 \times 10^{-3}$ \\
+\texttt{lambda\_l2}        & $10^{-8}$ -- 10      & log     & 0.569 \\
+Number of trees            & up to 3,000          & early stopping & 2,013 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Validation and evaluation}
+
+The data is split chronologically (Section~\ref{sec:data}). A random
+split would leak future information into the training set and bias the
+reported performance upwards. The model would also not correspond to an
+operational setting where the forecast for tomorrow is made with only
+past data \citep[Sec.\ 5.10]{hyndman2021}. Apart from the first run of
+the model and a check of the consumption inputs on 60 test days
+(Appendix~\ref{app:first-run}), the test set is only used for the final
+evaluation.
+
+The inputs follow \citet[Sec.\ 4.1]{lago2021}, with the additions
+listed in Section~\ref{sec:data}, and every input to the forecast for
+day $d$ must be known at noon on day $d-1$, when the bids close.
+\citet{lago2021} also use the wind and solar forecasts for day $d$
+itself, but Energinet publishes them at 18:00 on day $d-1$, six hours
+after the bid deadline \citep{energinet_forecasts}. We therefore only
+use the forecasts for days $d-1$ and $d-7$, which Lago et al.\ also
+include. Energi Data Service has no consumption forecast, and its
+settlement data on consumption is published 9 to 15 days after the day
+\citep{energinet_settlement}, too late for the bids. We therefore use
+the DK1 load from Energinet's near-real-time dataset
+\texttt{ElectricityProdex5MinRealtime} for the same hour on days $d-2$
+and $d-7$, aggregated from five-minute values to hours. According to
+Energinet, these values are generally not corrected afterwards
+\citep{energinet_realtime}, but the archive has no publication time,
+so this cannot be verified.
+
+The model is recalibrated every day, as \citet[Sec.\ 5.6]{lago2021}
+recommend. For each day $d$ it is refit on the four years of data up
+to and including day $d-1$, the calibration window
+\citet[Sec.\ 4.3.2]{lago2021} use for their neural network, and then
+forecasts day $d$. Because our data starts in 2021, the window only
+reaches four years on 1 January 2025. The hyperparameters are tuned
+once and then held fixed, as \citet[Secs.\ 4.3.2--4.3.3]{lago2021} do
+for their network. Unlike them, we also fix the number of trees instead
+of using early stopping in each refit.
+
+The training loss is the MAE, chosen for its robustness to the extreme
+prices of the 2022 gas crisis. A squared-error objective would let
+those observations dominate the fit \citep[Sec.\ 10.6]{hastie2009}.
+\citet[Sec.\ 6.4.1]{lago2021} also argue for absolute errors in
+electricity price forecasting, because costs and profits are linear in
+the price. Forecast accuracy on the test set is reported as MAE, which
+matches the training loss and is in DKK/MWh. We also report the root
+mean squared error (RMSE), which weights large errors more heavily and
+therefore shows how the forecast handles price spikes
+\citep[Sec.\ 5.8]{hyndman2021}.
+
+Minimizing absolute errors makes the model forecast the median of
+the price distribution, whereas minimizing squared errors gives
+the mean \citep[Sec.\ 6.4.1]{lago2021}. For the deterministic strategy
+this is a drawback. Profit is linear in prices, so for a fixed
+schedule the expected profit equals the profit at the mean price,
+and the schedule that maximizes expected profit is computed from
+the mean, not the median. The expected-value strategy in
+Section~\ref{sec:formulation} optimizes against the scenario mean
+and is meant to correct for this.
+
+The improvement over a seasonal naive forecast, the price 24 hours
+earlier, is tested with the Diebold--Mariano test
+(Section~\ref{sec:evaluation}).
+
+\subsection{From point forecasts to scenarios}
+\label{sec:scenarios}
+
+The stochastic strategy needs a distribution over price paths.
+Constructing one from a point forecast is a standard problem in probabilistic forecasting
+\citep{nowotarski2018}, and we use a walk-forward residual
+bootstrap.
+
+The daily recalibrated point forecast
+produces a residual (actual minus predicted) for every hour of
+every day in the historical record. These residuals are grouped
+by day, giving a library of daily residual vectors of length 24.
+To generate scenarios for a target day, we draw $S = 100$ vectors
+from this library uniformly at random with replacement and add each
+of them to the point forecast for the target day. This adapts the
+residual bootstrap of \citet[Sec.\ 5.5]{hyndman2021}, who resample
+single residuals, to whole days. Each draw gives one scenario, and
+every scenario has probability $1/S$. For each target day, the
+library only contains residuals of days whose prices were known when
+the bids closed, so no information from the target day or later
+enters the scenarios.
+
+Drawing whole days keeps the correlation of the errors within the day.
+Each residual is an out-of-sample error of the forecast actually used,
+from a model recalibrated on data up to the day before. Only the
+residuals from the validation period are slightly optimistic, because
+the hyperparameters were chosen on it.
+
+The scenario design involves three choices: how far back the library
+reaches, whether it grows over time, and whether the scenarios are
+shifted towards the point forecast. Errors from the 2022 gas crisis are
+much larger than typical errors after it, so a library that reaches
+back that far widens the scenarios. A fixed library ends the day before
+the evaluated period starts, whereas a rolling one also takes in each
+new day's residual once it is known. The library for day $d$ then
+holds the residuals up to day $d-1$. That residual is known at the bid
+deadline, since the prices of day $d-1$ were published around 12:45 on
+day $d-2$ and its forecast was made before that. Without centring, the
+drawn residuals are added as they are. With mean centring, the
+scenarios of each hour are shifted so that their mean equals the point
+forecast, and with median centring so that their median does.
+
+The design is chosen on the 273 validation days by the continuous
+ranked probability score (CRPS), which measures how close the whole
+predicted distribution is to the realized price and generalizes the MAE
+to probabilistic forecasts. It is a proper scoring rule
+\citep[Sec.\ 5.5.1]{lago2021}, so a lower value means a better scenario
+distribution as a whole. The 24 variants and the selection rule are
+given in Appendix~\ref{app:impl}. The rule was written down and
+committed to version control before any validation scenario of the
+final run was computed. It picks no centring and a rolling library from 1 July 2023,
+with a validation CRPS of 99.0~DKK/MWh. Its 50, 80 and 90\% intervals
+contain the realized price in 50.0, 79.9 and 89.8\% of the validation
+hours. This empirical coverage should be close to the nominal level. If
+it is lower, the scenarios are too narrow, and if it is higher, too wide
+\citep{nowotarski2018}. With 20 other random seeds the rule never picks a
+centred variant, while the start date and the type of library vary, so
+only the decision not to centre is robust.
+
+The chosen scenarios have a bias. On the validation period their mean
+lies 27.3~DKK/MWh below the realized price, while the point forecast
+lies 4.0~DKK/MWh above it. CRPS hardly penalizes this, but the bids
+depend mainly on the scenario mean, since profit is linear in prices.
+In a first run of the model, this kind of bias made the expected-value
+and stochastic strategies lose against the deterministic one
+(Appendix~\ref{app:first-run}). Knowing this, we added a second rule
+before the final run computed anything for the test period: run the deterministic
+and the expected-value strategy on the validation days, and use mean
+centring if the expected-value strategy earns less in total. With mean
+centring the scenario mean equals the point forecast, so the
+expected-value strategy becomes identical to the deterministic one.
+The rule therefore keeps the uncentred scenario mean only if it does
+better than the point forecast on the validation days. It earned
+3.3\% more, so the scenarios are not centred. The result differed by
+season: in January and February the expected-value strategy earned
+26\% less than the deterministic one, and from March to September 5\%
+more.
+
+For the test period the library holds 456 daily residual vectors on
+1 October 2024 and grows to 818. Section~\ref{sec:forecast-results}
+checks whether the scenarios are too narrow there.
+
+\subsection{Model formulation}
+\label{sec:formulation}
+
+This section writes the four strategies as optimization problems in
+one notation, defines how realized profit is computed for each, and
+gives the VSS and EVPI definitions used in the results. Each test day
+is solved on its own, so all notation below refers to a single day.
+
+\subsubsection{Notation and battery model}
+
+All symbols are also listed in Appendix~\ref{app:notation}. Hours of the delivery day are indexed by
+$t \in \mathcal{T} = \{1, \dots, 24\}$ and price scenarios by
+$s \in \mathcal{S} = \{1, \dots, S\}$, with $S = 100$ scenarios of
+equal probability $\pi_s = 1/S$. For a given day, $\lambda_t$ is the
+realized day-ahead price in hour $t$, $\hat{\lambda}_t$ the point
+forecast, $\lambda_{ts}$ the price in scenario $s$ and
+$\bar{\lambda}_t = \sum_{s} \pi_s \lambda_{ts}$ the scenario mean, all
+in DKK/MWh. We write $\vect{\lambda}_s = (\lambda_{1s}, \dots,
+\lambda_{24s})$ for the price vector of scenario $s$. Each period is one hour long, so a power in MW and an
+energy per period in MWh are the same number, and we write everything
+in MWh.
+
+The battery can charge or discharge at up to $\bar{P} = 1$~MW and
+store up to $\bar{E} = 2$~MWh. In hour $t$ the operator buys $c_t$ and
+sells $y_t$~MWh, measured at the grid connection, and the battery ends
+the hour with $e_t$~MWh stored. The letter $d$ is kept for days,
+as in day $d-1$. We use the storage model of
+\citet{krishnamurthy2018}. A dispatch $x = (c, y, e)$ is feasible if
+it lies in the set $\mathcal{X}$ given by
+\begin{align}
+    e_t &= e_{t-1} + \eta^{\mathrm{c}} c_t - \frac{y_t}{\eta^{\mathrm{d}}},
+        & t &\in \mathcal{T}, \label{eq:soc}\\
+    0 \le c_t &\le \bar{P}, \quad 0 \le y_t \le \bar{P}, \quad
+        0 \le e_t \le \bar{E},
+        & t &\in \mathcal{T}, \label{eq:bounds}\\
+    e_0 &= e^{\mathrm{init}}, \quad e_{24} \ge e^{\mathrm{init}}. \label{eq:terminal}
+\end{align}
+Constraint \eqref{eq:soc} updates the state of charge, with charging
+and discharging efficiencies $\eta^{\mathrm{c}}$ and
+$\eta^{\mathrm{d}}$. Constraint \eqref{eq:bounds} sets the power and
+energy limits, and \eqref{eq:terminal} fixes the start and end of the
+day.
+
+For the efficiencies we take the values used by
+\citet{krishnamurthy2018}: a 10\% loss when charging and another 10\%
+when discharging, so $\eta^{\mathrm{c}} = \eta^{\mathrm{d}} = 0.9$ and
+the round-trip efficiency is $0.9^2 = 0.81$. Of every MWh bought,
+0.81~MWh can be sold back.
+
+Constraint \eqref{eq:terminal} starts every day at
+$e^{\mathrm{init}} = 1$~MWh, half the capacity, and requires the day
+to end with at least that much, so the days are independent
+(Section~\ref{sec:overview}). Starting half full also means the
+operator can sell in the early morning hours without buying first.
+
+The lower bound stops the operator from selling the starting energy
+without buying it back, since the next day starts at
+$e^{\mathrm{init}}$ again. Energy left above $e^{\mathrm{init}}$
+earns nothing and cannot be carried over to the next day, so our
+profits understate what an operator planning over a rolling horizon
+could earn. \citet{krishnamurthy2018} start each day empty. The next
+subsection explains why we do not require the day to end at exactly
+$e^{\mathrm{init}}$.
+
+Nothing in $\mathcal{X}$ stops $c_t$ and $y_t$ from both being
+positive in the same hour. This can pay only at negative prices, when
+the operator is paid to take energy from the grid and the battery can
+burn some of it off as conversion losses. Ruling it out takes one binary
+variable per hour, so we keep the model linear and report how often it
+happens (Section~\ref{sec:why-diff}).
+
+The profit of a dispatch $x$ at prices $\mu$ is
+\begin{equation}
+    R(x, \mu) = \sum_{t \in \mathcal{T}} \mu_t \, (y_t - c_t).
+    \label{eq:profit}
+\end{equation}
+
+\subsubsection{Perfect foresight}
+
+The perfect foresight strategy knows the realized prices when it
+chooses the dispatch and solves the linear program
+\begin{equation}
+    \Pi^{\mathrm{PF}} = \max_{x \in \mathcal{X}} \; R(x, \lambda).
+    \label{eq:pf}
+\end{equation}
+The optimal value is also its realized profit.
+
+\subsubsection{Deterministic predict-then-optimize}
+
+The deterministic strategy solves the same linear program with the
+point forecast in place of the realized prices,
+\begin{equation}
+    x^{\mathrm{D}} \in \argmax_{x \in \mathcal{X}} \; R(x, \hat{\lambda}).
+    \label{eq:det}
+\end{equation}
+It submits the schedule as quantity-only bids, like the benchmark of
+\citet{krishnamurthy2018}. The purchase $c^{\mathrm{D}}_t$ is bid at a
+price high enough, and the sale $y^{\mathrm{D}}_t$ at a price low
+enough, that both are accepted whatever price clears. The cleared
+schedule is then exactly $x^{\mathrm{D}}$, which is feasible by
+construction, and the realized profit is
+$\Pi^{\mathrm{D}} = R(x^{\mathrm{D}}, \lambda)$.
+
+The expected-value strategy solves \eqref{eq:det} with the scenario
+mean $\bar{\lambda}$ in place of $\hat{\lambda}$, as
+\citet{krishnamurthy2018} do for their quantity-only benchmark. This
+gives the expected-value schedule $x^{\mathrm{EV}}$, with realized
+profit $\Pi^{\mathrm{EV}} = R(x^{\mathrm{EV}}, \lambda)$.
+
+\subsubsection{Why the stochastic bids need prices}
+
+Suppose the stochastic strategy also submitted quantity-only bids.
+With no later market to adjust in, the dispatch would be the same in
+every scenario, and because profit is linear in prices, its expected
+profit would be
+\begin{equation*}
+    \sum_{s \in \mathcal{S}} \pi_s \, R(x, \vect{\lambda}_s)
+    = R(x, \bar{\lambda}).
+\end{equation*}
+The risk-neutral stochastic program would then be the deterministic
+problem on the scenario mean, and the VSS would be zero by
+construction. A CVaR constraint would still change the schedule, but
+only by making it more cautious. It could not react to whether
+prices turn out high or low.
+
+For the scenarios to matter, the quantity that clears has to depend on
+the price that clears. A price-quantity bid does this. The operator
+offers to sell only if the price is at least some level, and to buy
+only if it is at most some level. Whether a bid is accepted is then a
+step function of its price. If the bid prices were fixed on a grid in
+advance, the problem would stay a linear program. We follow
+\citet{krishnamurthy2018} and let the bid prices be decision
+variables, and then the step function needs binary variables. The
+stochastic problem is therefore a mixed-integer linear program (MILP).
+
+The terminal condition has to leave room for this. A sale bid that
+clears only when the price is high makes the day end at different states
+of charge in different scenarios. Each bid responds only to the price in
+its own hour, so another bid can offset this in exactly those scenarios
+only if its own hour happens to select the same scenarios.
+With $e_{24} = e^{\mathrm{init}}$ the program would therefore have
+almost no room for price-dependent bids, so
+\eqref{eq:terminal} only bounds the final state of charge from below.
+
+\subsubsection{Stochastic price-quantity bidding}
+
+In each hour the operator submits one purchase bid, with quantity
+$q^{\mathrm{b}}_t$ and price $p^{\mathrm{b}}_t$, and one sale bid, with
+quantity $q^{\mathrm{s}}_t$ and price $p^{\mathrm{s}}_t$, the format of
+\citet{krishnamurthy2018}. A purchase bid is accepted if the clearing
+price is at or below its bid price, and a sale bid if it is at or
+above. The binary variables $u_{ts}$ and $v_{ts}$ equal one if the
+purchase and the sale bid in hour $t$ are accepted in scenario $s$, and
+$c_{ts}$, $y_{ts}$ and $e_{ts}$ are the purchase, the sale and the state
+of charge in scenario $s$. The risk-neutral stochastic program is
+\begin{align}
+    \max \quad & \sum_{s \in \mathcal{S}} \pi_s R_s
+        \label{eq:sp_obj}\\
+    \text{s.t.} \quad
+    & R_s = \sum_{t \in \mathcal{T}} \lambda_{ts} \left( y_{ts} - c_{ts} \right),
+        && s \in \mathcal{S}, \label{eq:scen_profit}\\
+    & p^{\mathrm{b}}_t \ge \lambda_{ts} - M_t (1 - u_{ts}), \quad
+      p^{\mathrm{b}}_t \le \lambda_{ts} + M_t u_{ts},
+        && t \in \mathcal{T},\ s \in \mathcal{S}, \label{eq:acc_b}\\
+    & p^{\mathrm{s}}_t \le \lambda_{ts} + M_t (1 - v_{ts}), \quad
+      p^{\mathrm{s}}_t \ge \lambda_{ts} - M_t v_{ts},
+        && t \in \mathcal{T},\ s \in \mathcal{S}, \label{eq:acc_s}\\
+    & u_{ts} = u_{ts'}, \quad v_{ts} = v_{ts'},
+        && t \in \mathcal{T},\ \lambda_{ts} = \lambda_{ts'}, \label{eq:ties}\\
+    & u_{ts} \ge u_{ts'}, \quad v_{ts} \le v_{ts'},
+        && t \in \mathcal{T},\ \lambda_{ts} < \lambda_{ts'} \text{ neighbours}, \label{eq:order}\\
+    & c_{ts} \le q^{\mathrm{b}}_t, \quad
+      c_{ts} \le \bar{P} u_{ts}, \quad
+      c_{ts} \ge q^{\mathrm{b}}_t - \bar{P} (1 - u_{ts}),
+        && t \in \mathcal{T},\ s \in \mathcal{S}, \label{eq:lin_b}\\
+    & y_{ts} \le q^{\mathrm{s}}_t, \quad
+      y_{ts} \le \bar{P} v_{ts}, \quad
+      y_{ts} \ge q^{\mathrm{s}}_t - \bar{P} (1 - v_{ts}),
+        && t \in \mathcal{T},\ s \in \mathcal{S}, \label{eq:lin_s}\\
+    & e_{ts} = e_{t-1,s} + \eta^{\mathrm{c}} c_{ts} - \frac{y_{ts}}{\eta^{\mathrm{d}}},
+        && t \in \mathcal{T},\ s \in \mathcal{S}, \label{eq:scen_soc}\\
+    & 0 \le e_{ts} \le \bar{E}, \quad
+      e_{0s} = e^{\mathrm{init}}, \quad e_{24,s} \ge e^{\mathrm{init}},
+        && t \in \mathcal{T},\ s \in \mathcal{S}, \label{eq:scen_feas}\\
+    & c_{ts}, y_{ts} \ge 0, \quad
+      0 \le q^{\mathrm{b}}_t, q^{\mathrm{s}}_t \le \bar{P},
+        && t \in \mathcal{T},\ s \in \mathcal{S}, \label{eq:sp_bounds}\\
+    & \lambda^{\min}_t - \delta \le p^{\mathrm{b}}_t, p^{\mathrm{s}}_t \le \lambda^{\max}_t + \delta,
+        && t \in \mathcal{T}, \label{eq:price_range}\\
+    & u_{ts}, v_{ts} \in \{0, 1\},
+        && t \in \mathcal{T},\ s \in \mathcal{S}. \label{eq:binary}
+\end{align}
+
+\begin{itemize}
+    \item \eqref{eq:sp_obj}--\eqref{eq:scen_profit}: The objective is the
+    expected profit. $R_s$ is the profit in scenario $s$, the price times
+    the net sale, summed over the hours.
+    \item \eqref{eq:acc_b}--\eqref{eq:acc_s}: Acceptance of the purchase
+    and the sale bid, a disjunction written with big-M constraints
+    \citep[Sec.\ 10.1]{bertsimas1997}. With $u_{ts} = 1$ the first
+    constraint in \eqref{eq:acc_b} holds the bid price at or above the
+    scenario price, so the bid is accepted. With $u_{ts} = 0$ the second
+    holds it at or below, so the bid is rejected. If the two prices are
+    equal, both values are allowed. The sale constraints
+    \eqref{eq:acc_s} work the same way with the inequalities turned
+    around.
+    \item \eqref{eq:ties}: Two scenarios can share a price in an hour, when
+    the bootstrap draws the same residual vector twice. A real bid is then
+    either accepted in both or rejected in both, so their acceptance
+    variables must be equal.
+    \item \eqref{eq:order}: A purchase bid that is accepted at some price
+    is accepted at every lower price, and a sale bid at every higher one.
+    With the scenarios of hour $t$ sorted by price, it is enough to impose
+    this between neighbours. For binary values it follows from
+    \eqref{eq:acc_b}--\eqref{eq:acc_s}, so it excludes no bids, but it
+    tightens the linear relaxation. On 12 validation days the risk-neutral
+problem reached the stopping gap on all 12 days with it and on 7
+without it, in 45\% less time.
+    \item \eqref{eq:lin_b}--\eqref{eq:lin_s}: The operator buys and sells
+    exactly what is accepted, $c_{ts} = u_{ts} q^{\mathrm{b}}_t$ and
+    $y_{ts} = v_{ts} q^{\mathrm{s}}_t$. These products of a binary and a
+    continuous variable are linearized as in
+    \citet[eqs.\ 18--23]{krishnamurthy2018}. With $u_{ts} = 0$, $c_{ts} \le \bar{P} u_{ts}$,
+    a forcing constraint in the sense of \citet[Sec.\ 10.1]{bertsimas1997},
+    gives $c_{ts} = 0$. With $u_{ts} = 1$, the first and third constraints
+    give $c_{ts} = q^{\mathrm{b}}_t$.
+    \item \eqref{eq:scen_soc}--\eqref{eq:scen_feas}: The battery model of
+    \eqref{eq:soc}--\eqref{eq:terminal} in every scenario, so the dispatch
+    is physically feasible on every scenario path.
+    \item \eqref{eq:sp_bounds}: Purchases and sales are non-negative, and a
+    bid is at most the power limit.
+    \item \eqref{eq:price_range}: $\lambda^{\min}_t$ and
+    $\lambda^{\max}_t$ are the lowest and highest scenario prices in hour
+    $t$, and $\delta = 1$~DKK/MWh. Nothing is lost by this bound, since a
+    bid price outside the range, or at its edge, is accepted in all
+    scenarios or in none. It allows the small big-M constant
+    $M_t = \lambda^{\max}_t - \lambda^{\min}_t + \delta$, just large
+    enough to switch off each constraint in
+    \eqref{eq:acc_b}--\eqref{eq:acc_s}.
+    \item \eqref{eq:binary}: The acceptance variables are binary, so the
+    problem is a MILP with 4,800 binary variables per day.
+\end{itemize}
+
+The problem is a two-stage stochastic program
+\citep[Ch.\ 3]{birge2011}. The bids are the first-stage variables, and
+the acceptance decisions, quantities and states of charge in each
+scenario the second-stage variables. The second stage involves no
+further choice, since the bids and the scenario price decide what is
+accepted. It checks that every scenario path is feasible and computes
+its profit. Quantity-only bids are a special case: a purchase
+bid at $\lambda^{\max}_t + \delta$ and a sale bid at
+$\lambda^{\min}_t - \delta$ are accepted in every scenario, so the
+stochastic strategy can submit any schedule the deterministic strategy
+can.
+
+Some parts of the bids do not affect any scenario profit, for example
+the quantity of a bid accepted in no scenario. They still matter when the
+bids are cleared at the actual price, so we fix them after solving
+(Appendix~\ref{app:impl}).
+
+\subsubsection{The CVaR constraint}
+
+We measure risk by CVaR. Variance penalizes upside and downside alike
+\citep[Sec.\ 6.2.2]{shapiro2009}, and Value-at-Risk only gives a
+quantile threshold and is not sub-additive \citep{rockafellar2000}.
+CVaR averages the whole tail beyond the threshold and is
+a coherent risk measure \citep[Ch.\ 6]{shapiro2009}. With the tail
+fraction $\alpha \in (0, 1)$, the CVaR of profit is the expected profit
+over the worst $\alpha$ share of scenarios, which
+\citet{rockafellar2000} write as
+\begin{equation*}
+    \mathrm{CVaR}_\alpha(R)
+    = \max_{\zeta \in \mathbb{R}} \left\{ \zeta - \frac{1}{\alpha}
+      \sum_{s \in \mathcal{S}} \pi_s \left[ \zeta - R_s \right]^+ \right\}.
+\end{equation*}
+They state it for losses at confidence level $\beta$, where the CVaR is
+the mean of the worst $1 - \beta$ share of losses. A loss is a negative
+profit, so with the loss $-R_s$ and $\alpha = 1 - \beta$ their worst
+losses are our worst profits. The risk-averse program
+adds to \eqref{eq:sp_obj}--\eqref{eq:binary} the constraints
+\begin{align}
+    & \zeta - \frac{1}{\alpha} \sum_{s \in \mathcal{S}} \pi_s w_s
+        \ge \theta(\kappa), \label{eq:cvar}\\
+    & w_s \ge \zeta - R_s, \quad w_s \ge 0,
+        \qquad s \in \mathcal{S}, \quad \zeta \in \mathbb{R}, \label{eq:cvar_slack}\\
+    & \theta(\kappa) = \mathrm{CVaR}^{\mathrm{RN}}
+      + \kappa \left( \mathrm{CVaR}^{\max} - \mathrm{CVaR}^{\mathrm{RN}} \right),
+      \qquad \kappa \in [0, 1]. \label{eq:eta}
+\end{align}
+
+\begin{itemize}
+    \item \eqref{eq:cvar}: The CVaR of the scenario profits must be at
+    least $\theta(\kappa)$, so the average profit over the worst $\alpha$
+    share of scenarios stays above $\theta(\kappa)$.
+    \item \eqref{eq:cvar_slack}: $\zeta$ is an auxiliary variable, and
+    the largest maximizing $\zeta$ is the Value-at-Risk, the profit
+    threshold of the worst $\alpha$ share of scenarios. $w_s$ is the
+    shortfall of $R_s$ below $\zeta$. If some $(\zeta, w)$ satisfies \eqref{eq:cvar}--\eqref{eq:cvar_slack},
+    the CVaR is at least $\theta(\kappa)$. If the CVaR is at least
+    $\theta(\kappa)$, the maximizing $\zeta$ with
+    $w_s = [\zeta - R_s]^+$ satisfies them. The reformulation is exact
+    and adds $S + 1$ continuous variables and $S + 1$ constraints.
+    \item \eqref{eq:eta}: Profits vary a lot between days, so the
+    threshold is set day by day between two reference values.
+    $\mathrm{CVaR}^{\mathrm{RN}}$ is the CVaR of the risk-neutral
+    solution, and $\mathrm{CVaR}^{\max}$ is the largest CVaR any feasible
+    set of bids can reach, found by maximizing the left-hand side of
+    \eqref{eq:cvar} subject to the same constraints, proven within 0.1\% on 353 and 354 of the 363 days for $\alpha = 0.10$ and $0.20$. $\kappa = 0$ gives back the risk-neutral solution and $\kappa = 1$ the most risk-averse bids found. Because $\mathrm{CVaR}^{\max}$ is reachable, the problem is
+    feasible for every $\kappa$, and $\kappa$ means the same on every day.
+\end{itemize}
+
+We solve for $\alpha \in \{0.10, 0.20\}$ and
+$\kappa \in \{0, 0.25, 0.5, 1\}$. With 100 scenarios, $\alpha = 0.05$
+would average only the five worst, a very noisy estimate of the tail.
+The CVaR problems are much harder to solve, so $\kappa = 0.25$ is
+solved only on every third test day, 121 days, and $\kappa = 0.5$ and
+$\kappa = 1$ on all 363 days (Appendix~\ref{app:impl}).
+
+\subsubsection{Solving the mixed-integer programs}
+
+All models are solved with Gurobi. The linear programs, meaning perfect
+foresight, the deterministic strategies and the repair problem of
+Section~\ref{sec:repair}, are
+solved to optimality. A MILP is stopped when one of two criteria is
+met, whichever comes first: a relative MIP gap of 0.1\% or a time limit
+\citep{gurobi_manual}. The time limit is 300 seconds for the
+risk-neutral problem and 900 seconds for the CVaR problems. Both were
+chosen on 12 validation days as the shortest limit at which the summed
+objective lies within 0.1\% of its value at 1,800 seconds. The pilot
+used the formulation without the ordering constraints, and for the CVaR
+problems the rule was applied to the CVaR$^{\max}$ problem with
+$\alpha = 0.10$. The gap is
+$|z^{\mathrm{B}} - z^{\mathrm{I}}| / |z^{\mathrm{I}}|$, where
+$z^{\mathrm{I}}$ is the value of the best solution found, the
+incumbent, and $z^{\mathrm{B}}$ the best proven bound
+\citep{gurobi_manual}. When a MILP stops, its incumbent bids are used,
+and we report the number of days at the time limit and the largest
+final gap. How the bids are checked and how the CVaR problems are
+started is described in Appendix~\ref{app:impl}.
+
+\subsubsection{Realized profit and repair of infeasible schedules}
+\label{sec:repair}
+
+For the bidding strategies the bids are fixed before the actual prices are known and are then settled against them. For perfect foresight and
+the two deterministic strategies, the realized profits
+$\Pi^{\mathrm{PF}}$, $\Pi^{\mathrm{D}}$ and $\Pi^{\mathrm{EV}}$ are
+given above.
+
+For the stochastic strategy we first clear the bids against the actual
+prices,
+\begin{equation}
+    \hat{c}_t = q^{\mathrm{b}}_t \,
+        \ind{\lambda_t \le p^{\mathrm{b}}_t},
+    \qquad
+    \hat{y}_t = q^{\mathrm{s}}_t \,
+        \ind{\lambda_t \ge p^{\mathrm{s}}_t},
+    \label{eq:cleared}
+\end{equation}
+which earns $\sum_t \lambda_t (\hat{y}_t - \hat{c}_t)$ in the
+day-ahead market. Constraints \eqref{eq:scen_soc}--\eqref{eq:scen_feas} only guarantee that
+the cleared schedule is feasible along the 100 scenario paths, and the
+actual prices form a new path. Each hour's bids respond only to that
+hour's price, so the actual day can clear sale bids in three hours in
+a row where no single scenario did, and that could take more energy
+than the battery holds. \citet{krishnamurthy2018} face the same
+problem and correct such positions in the real-time market. We have no
+real-time market, and the closest real counterpart is imbalance
+settlement. The difference between what a balance responsible party has
+bought and sold and what it actually produces and consumes is bought
+from or sold to the imbalance settlement, since 2021 at a single
+imbalance price in both directions
+\citep[Ch.\ 6 and Sec.\ 7.1.2]{esett_handbook}.
+
+When the cleared schedule is infeasible, we find the physical dispatch
+with the repair problem
+\begin{align}
+    \min_{x \in \mathcal{X},\, g^+,\, g^- \ge 0} \quad
+        & \sum_{t \in \mathcal{T}} (1 + \epsilon t)
+          \left( g^+_t + g^-_t \right) \label{eq:repair}\\
+    \text{s.t.} \quad
+        & (y_t - c_t) - (\hat{y}_t - \hat{c}_t) = g^+_t - g^-_t,
+        \qquad t \in \mathcal{T}, \nonumber
+\end{align}
+where $g^+_t$ is energy delivered beyond the cleared position and
+$g^-_t$ is the shortfall. The repair minimizes the volume of
+deviation, not profit. A repair that maximized profit would trade on
+imbalance prices that nobody knew when the bids went in. The small
+weight $\epsilon = 10^{-4}$ breaks ties between repairs of the same
+volume in favour of the earliest hours, so the result does not depend
+on which of several equivalent solutions the solver happens to return.
+The repair problem always has a solution, since an idle battery is
+feasible. If the cleared schedule is already feasible, it comes back
+unchanged with zero deviation.
+
+Deviations are settled at the realized DK1 imbalance price
+$\lambda^{\mathrm{I}}_t$ (Table~\ref{tab:data_sources}), as an hourly
+value also after the price became quarter-hourly in March 2025
+(Appendix~\ref{app:impl}). The realized profit of the stochastic strategy is
+\begin{equation}
+    \Pi^{\mathrm{S}} = \sum_{t \in \mathcal{T}} \lambda_t
+        \left( \hat{y}_t - \hat{c}_t \right)
+    + \sum_{t \in \mathcal{T}} \lambda^{\mathrm{I}}_t
+        \left( g^+_t - g^-_t \right).
+    \label{eq:real_stoch}
+\end{equation}
+The imbalance price can lie above or below the day-ahead price in the
+same hour, so the imbalance term can be positive as well as negative.
+Since the repair minimizes volume, the model cannot go looking for such
+gains. The imbalance term also means that $\Pi^{\mathrm{PF}}$ bounds the
+profit $R(x, \lambda)$ of the physical dispatch, but not necessarily
+$\Pi^{\mathrm{S}}$.
+
+The deterministic strategies never need repair. Their bids are always
+accepted in full, and their schedules are feasible by construction. For
+each stochastic configuration we report how many test days needed
+repair, and for those the total deviation volume
+$\sum_t (g^+_t + g^-_t)$ and the net imbalance result.
+
+\subsubsection{Value of the stochastic solution and of perfect information}
+
+We follow the definitions of \citet[Sec.\ 4.1--4.2]{birge2011}. They
+write them for minimization, so the signs below are reversed. For a
+single day,
+\begin{align*}
+    \mathrm{RP} &= \max \; \sum_{s \in \mathcal{S}} \pi_s R_s
+        \quad \text{subject to \eqref{eq:scen_profit}--\eqref{eq:binary}},\\
+    \mathrm{WS} &= \sum_{s \in \mathcal{S}} \pi_s \,
+          \max_{x \in \mathcal{X}} R(x, \vect{\lambda}_s),\\
+    \mathrm{EEV} &= \sum_{s \in \mathcal{S}} \pi_s \,
+          R(x^{\mathrm{EV}}, \vect{\lambda}_s).
+\end{align*}
+RP, the value of the recourse problem, is the optimal value of the
+risk-neutral stochastic program above. WS, the wait-and-see value, is
+the average over scenarios of the perfect foresight profit. EEV is
+the expected profit from using the expected-value schedule
+$x^{\mathrm{EV}}$ in every scenario. Birge and Louveaux write the
+scenarios as outcomes of a random vector $\xi$ and the expected-value
+solution as $\bar{x}(\bar{\xi})$, where $\bar{\xi}$ is the mean of
+$\xi$; here these are the price vectors $\vect{\lambda}_s$, the
+scenario mean $\bar{\lambda}$ and the schedule $x^{\mathrm{EV}}$. The expected
+value of perfect information and the value of the stochastic solution
+are then
+\begin{equation}
+    \mathrm{EVPI} = \mathrm{WS} - \mathrm{RP},
+    \qquad
+    \mathrm{VSS} = \mathrm{RP} - \mathrm{EEV}.
+    \label{eq:vss_evpi}
+\end{equation}
+Because $x^{\mathrm{EV}}$ is accepted in every scenario and profit is
+linear in prices, EEV equals $R(x^{\mathrm{EV}}, \bar{\lambda})$, the
+optimal value of the expected-value problem. The expected-value
+schedule is also available to the stochastic program, so
+$\mathrm{EEV} \le \mathrm{RP} \le \mathrm{WS}$ and both quantities are
+non-negative. We compute them per day and sum over the test period.
+The stochastic program starts from the expected-value schedule, so the
+reported VSS is never negative. If it stops early, RP is replaced by
+the incumbent value $z^{\mathrm{I}}$, which makes the reported VSS a
+lower bound and the reported EVPI an upper bound, both off by at most
+$z^{\mathrm{B}} - z^{\mathrm{I}}$.
+
+Both are measured on the scenarios, not on the actual prices, so they
+are only as good as the scenarios. We therefore also report realized
+versions over the set $\mathcal{D}$ of 363 test days,
+\begin{equation}
+    \sum_{d \in \mathcal{D}}
+        \left( \Pi^{\mathrm{S}}_d - \Pi^{\mathrm{D}}_d \right)
+    \qquad \text{and} \qquad
+    \sum_{d \in \mathcal{D}}
+        \left( \Pi^{\mathrm{PF}}_d - \Pi^{\mathrm{S}}_d \right),
+    \label{eq:realized_gaps}
+\end{equation}
+the realized gain of S over D and the realized distance of S to perfect
+foresight. The first is also reported with $\Pi^{\mathrm{EV}}_d$ in
+place of $\Pi^{\mathrm{D}}_d$. These can be negative. All quantities
+are divided by the total deterministic profit
+$\sum_{d} \Pi^{\mathrm{D}}_d$, because daily ratios blow up on days where
+the deterministic profit is close to zero.
+
+The in-sample VSS and EVPI are reported for the risk-neutral case
+only. Under a CVaR constraint the expected-value schedule may break
+the constraint, so it is no longer a feasible reference point in the
+sense of \citet{birge2011}. The risk-averse configurations are
+compared on realized profit and on the trade-off between profit and CVaR over
+$\alpha$ and $\kappa$.
+
+\subsection{Evaluation}
+\label{sec:evaluation}
+
+The four strategies are compared on realized profit against actual
+prices over the test period, with the same battery on the same days,
+and on the measures of Section~\ref{sec:formulation}. For the stochastic strategy
+we also report how often the cleared bids needed repair and what the
+imbalance settlement cost or earned. Finally, for each $\alpha$ and
+$\kappa$ we compare mean realized daily profit with the realized CVaR,
+the mean of the worst $\alpha$ share of days, to see whether the
+protection the CVaR constraint promises in-sample also holds on the
+actual prices. The two are not the same measure. The constraint
+bounds the tail of each day's scenario distribution, whereas the realized
+CVaR is the tail of the distribution of profit across days, so the
+comparison shows whether the daily protection carries over to the bad
+days of the year, not whether the promise is kept on each single day.
+
+To describe how hard each strategy uses the battery, we also report
+the number of equivalent full cycles per day, the energy taken out of
+storage, $\sum_t y_t / \eta^{\mathrm{d}}$, divided by the capacity
+$\bar{E}$. For the stochastic strategies it is computed on the
+dispatch actually delivered, after any repair.
+
+To judge whether a difference is larger than day-to-day noise, we use
+the Diebold--Mariano test \citep{diebold1995, diebold2015}. For two
+strategies A and B the loss differential on day $d$ is
+$\Pi^{\mathrm{B}}_d - \Pi^{\mathrm{A}}_d$, and the null hypothesis is
+that the two have the same expected daily profit. For the two forecasts
+it is the difference in the sum of absolute errors over the 24 hours of
+the day. This is the multivariate version that
+\citet[Sec.\ 5.5.1]{lago2021} recommend, because the 24 forecasts of a
+day are made at the same time from the same information. As they also
+recommend, the forecast test is one-sided, with the null that the
+LightGBM forecast is not more accurate than the naive one. The
+differential must be covariance stationary. The statistic is the mean
+differential divided by its estimated standard error, compared with the
+standard normal distribution. Differences are correlated from one day to
+the next, so the variance is the sum of the sample autocovariances up to
+a truncation lag $L$, each with weight one, as in \citet{diebold1995}.
+Because profits follow a weekly pattern, we use $L = 7$ and report
+$L = 0$ alongside. If the variance estimate comes out negative, which
+can happen with equal weights, we report no statistic.
+
+The primary test compares the risk-neutral stochastic strategy with
+the deterministic strategy, and a second test compares it with the
+expected-value strategy. A third compares the expected-value strategy
+with the deterministic one, which separates the effect of the scenario
+mean from the effect of the price-dependent bids. All three use the
+363 test days. The risk-averse configurations are compared with D and
+with the risk-neutral strategy on the same days: $\kappa = 0.5$ and
+$\kappa = 1$ on all 363 days and $\kappa = 0.25$ on the 121 days. We
+treat these tests as descriptive, because running
+many separate tests raises the chance that some of them come out
+significant by accident \citep[Sec.\ 18.7]{hastie2009}.
+
+% ==========================================================
+\newpage
+\section{Forecast and scenario results}
+\label{sec:forecast-results}
+
+This section evaluates the inputs to the bidding strategies on the 363 test days: the point
+forecast and the scenarios built around it. Results are also split by season, into winter (November to February) and March to October, which here means October 2024 and March to September 2025.
+
+\subsection{Point forecast}
+
+Table~\ref{tab:forecast} compares the LightGBM forecast with the seasonal naive forecast.
+On the test period the LightGBM forecast has an MAE of 175.8~DKK/MWh against 243.0 for the
+naive forecast, 28\% lower. The improvement is about the same on the validation period
+(27\%) and in both seasons of the test year. It is significant at the 0.1\% level: the one-sided
+Diebold--Mariano statistic is 8.86 with $L = 0$ and 8.70 with $L = 7$, with $p < 0.001$
+in both cases. The validation numbers are optimistic, since the hyperparameters and the
+number of trees were chosen on that period.
+
+\begin{table}[htbp]
+\centering
+\caption{Accuracy of the point forecast and the naive forecast, DKK/MWh. The naive forecast
+is the price 24 hours earlier.}
+\label{tab:forecast}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{LightGBM} & \multicolumn{2}{c}{Naive} & \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6}
+Period & Days & MAE & RMSE & MAE & RMSE & MAE ratio \\
+\midrule
+Validation      & 273 & 134.6 & 187.9 & 183.4 & 259.7 & 0.73 \\
+Test            & 363 & 175.8 & 291.4 & 243.0 & 376.9 & 0.72 \\
+Test, Nov--Feb  & 120 & 227.2 & 397.7 & 315.7 & 489.7 & 0.72 \\
+Test, Mar--Oct  & 243 & 150.5 & 220.8 & 207.1 & 306.3 & 0.73 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The errors are much larger on the test period than on the validation period, and largest in
+winter, where the MAE is 51\% higher than from March to October. This follows the prices
+themselves: the test year is more volatile than the validation period
+(Table~\ref{tab:data_prices}). The forecast is also biased. On average the actual price is
+5.7~DKK/MWh above the forecast, and 22.3~DKK/MWh above it in winter.
+
+\subsection{Scenarios}
+
+The stochastic strategy only adds value if the scenarios describe the
+uncertainty of the price correctly. If they are too narrow, the model
+underestimates the risk of the price-dependent bids. We check this with
+the empirical coverage, the share of hours in which the realized price
+falls inside the central 50, 80 and 90\% intervals of the scenarios,
+which should match the nominal level.
+The scenarios are scored with the same functions as in the choice of scenario design
+(Section~\ref{sec:scenarios}). Table~\ref{tab:coverage} gives the empirical coverage of
+central prediction intervals and the CRPS.
+
+\begin{table}[htbp]
+\centering
+\caption{Empirical coverage of central prediction intervals from the 100 scenarios, and
+CRPS in DKK/MWh. Both periods use the rolling library from 1 July 2023 without centring.}
+\label{tab:coverage}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& \multicolumn{3}{c}{Coverage of interval} & \\
+\cmidrule(lr){2-4}
+& 50\% & 80\% & 90\% & CRPS \\
+\midrule
+Validation      & 50.0\% & 79.9\% & 89.8\% & 99.0 \\
+Test            & 46.5\% & 76.1\% & 85.8\% & 132.3 \\
+Test, Nov--Feb  & 39.3\% & 69.3\% & 79.3\% & 176.7 \\
+Test, Mar--Oct  & 50.1\% & 79.5\% & 89.0\% & 110.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the validation period the coverage is close to the nominal level at all three levels. On
+the test period the intervals are too narrow at every level, but only a little over the year
+as a whole: the 80\% interval contains the actual price in 76.1\% of the hours. The shortfall
+is concentrated in winter, with 69.3\%, while from March to October the coverage is close to
+nominal. The intervals are almost equally wide in the two seasons, about 490 and
+484~DKK/MWh for the 80\% interval, while the forecast error is 51\% larger in winter. The
+library resamples past errors without regard to the season or the current price level, so
+the scenarios do not widen when prices become more volatile. This limitation is discussed
+further in Section~\ref{sec:limitations}.
+
+The CRPS is 132.3~DKK/MWh against an MAE of 175.8 for the point forecast, a ratio of 0.75.
+The scenario mean lies 17.8~DKK/MWh below the actual price on average, 35.2 in winter and
+9.2 from March to October. Since the point forecast itself lies 5.7 below the actual price,
+the uncentred residuals move the scenario mean further away from it. Section~\ref{sec:why-diff}
+shows what this does to the bids.
+
+% ==========================================================
+\newpage
+\section{Bidding results}
+\label{sec:bidding-results}
+
+All strategies are evaluated on the 363 test days from 1 October 2024 to 30 September 2025.
+Realized profit is reported relative to the deterministic strategy (D). The risk-neutral
+stochastic MILP is solved every day. The CVaR settings $\kappa = 0.5$ and $\kappa = 1$
+are solved on all 363 days for both values of $\alpha$, and $\kappa = 0.25$ on every third
+day (121 days). Differences in daily profit are tested with the Diebold--Mariano test with a
+truncation lag of 7 days (Section~\ref{sec:evaluation}). The results of a first run of the
+model, with other forecast inputs and a fixed residual library, are summarized in
+Appendix~\ref{app:first-run}.
+
+\subsection{Realized profit}
+
+Table~\ref{tab:profit} shows the realized profit of each strategy. The stochastic strategy
+(S) earns 0.8\% less than D over the year, 3,482~DKK in total, and the difference is not
+significant (DM $= -0.97$, $p = 0.33$). S earns more than D on 155 days, less on 185 and
+the same on 23. The expected-value strategy (EV) earns almost exactly what S earns: the two
+differ on 13 days, and the difference is far from significant ($p = 0.73$). In winter S
+earns 0.3\% more than D, and from March to October 1.0\% less ($p = 0.14$, or 0.04 with $L = 0$).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Realized profit relative to the deterministic strategy, 363 test days.}
+  \label{tab:profit}
+  \begin{tabular}{lccc}
+    \toprule
+    Strategy & All days & Nov--Feb & Mar--Oct \\
+    \midrule
+    Perfect foresight      & 1.201 & 1.514 & 1.123 \\
+    Deterministic (D)      & 1.000 & 1.000 & 1.000 \\
+    Expected value (EV)    & 0.992 & 1.002 & 0.990 \\
+    Stochastic (S)         & 0.992 & 1.003 & 0.990 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Perfect foresight earns 20.1\% more than D, and 51\% more in winter. This gap is far larger
+than any difference between the other strategies, and it is largest where the forecast error
+is largest (Section~\ref{sec:forecast-results}).
+
+Figure~\ref{fig:cumulative} shows when the differences arise. The cumulative difference
+between S and D stays between about $-3{,}000$ and $+300$~DKK until June and is close to zero in May.
+It then falls by about 4,400~DKK from June to the middle of August and then partly recovers to $-3{,}482$~DKK at the end of the year.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{cumulative_profit.pdf}
+  \caption{Cumulative realized profit over the 363 test days (top) and the cumulative
+  difference between S and D (bottom). November to February is shaded. EV is left out,
+  because its profit differs from that of S on only 13 days.}
+  \label{fig:cumulative}
+\end{figure}
+
+\subsection{Where the difference comes from}
+\label{sec:why-diff}
+
+S and EV earn the same on 350 of the 363 days, so the difference between S and D
+comes from the scenario mean rather than from the price-dependent bids. EV schedules on the
+scenario mean, which differs from the point forecast by the average of the drawn residuals.
+At the end of the test year the library's average residual runs from $-55$~DKK/MWh in the
+hour from 13:00 to $+68$~DKK/MWh in the hour from 19:00. With this hourly tilt, EV and D
+choose the same schedule on only 24 of the 363 days, and EV and S use the battery more than
+D, with 2.02 and 2.01 full cycles a day against 1.74 (Table~\ref{tab:battery-use}).
+
+\begin{table}[htbp]
+  \centering
+  \caption{Battery use, 363 test days. Full cycles per day is the energy taken out of
+  storage divided by the capacity. Simultaneous hours are hours with both charging and
+  discharging, summed over the year (out of 8,712 hours).}
+  \label{tab:battery-use}
+  \begin{tabular}{lcccc}
+    \toprule
+    & \multicolumn{3}{c}{Full cycles per day} & Simultaneous \\
+    \cmidrule(lr){2-4}
+    Strategy & All days & Nov--Feb & Mar--Oct & hours \\
+    \midrule
+    Perfect foresight      & 2.00 & 1.58 & 2.21 & 247 \\
+    Deterministic (D)      & 1.74 & 1.47 & 1.88 & 115 \\
+    Expected value (EV)    & 2.02 & 1.86 & 2.09 & 175 \\
+    Stochastic (S)         & 2.01 & 1.85 & 2.09 & 175 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Whether the tilt helps depends on the season and the year. On the validation period it
+helped from March to September and hurt in January and February
+(Section~\ref{sec:scenarios}). On the test year the pattern is reversed: S gains slightly in
+winter and loses in the summer months. In the first run, with a fixed library, the same
+mechanism cost 2.8\% over the year, three quarters of it in winter
+(Appendix~\ref{app:first-run}). The rolling library has made the bias smaller, 17.8 against
+30.2~DKK/MWh, but not removed it. The effect of the tilt on profit does not carry over from
+one year to the next in either direction.
+
+Simultaneous charging and discharging, which the battery model allows
+(Section~\ref{sec:formulation}), occurs in at most 247 of the 8,712 hours, almost all of them
+from March to October. The lower bound on the final state of charge also costs little in
+practice. Only S ends a day above $e^{\mathrm{init}}$, on 2 days with 1~MWh in total, worth
+about 212~DKK at the day's mean price, or 0.05\% of its profit.
+
+\subsection{Value of the stochastic solution}
+\label{sec:vss-results}
+
+Table~\ref{tab:vss} compares the in-sample value of the stochastic solution (VSS) with the
+expected value of perfect information (EVPI). The model expects price-dependent bids to add
+0.26\% of D's profit, 1,164~DKK over the year, but on the actual prices S earns 0.01\% less
+than EV. Of 376 price-dependent bids, 21 cleared on the actual price. Of the 376, 354 are purchase
+bids, accepted in a median of 2\% of the scenarios, so they buy only if the price turns out
+very low. EVPI is about 100 times larger than VSS, and on the actual prices S is 20.9\% of
+D's profit below perfect foresight, against an in-sample EVPI of 27.2\%.
+
+\begin{table}[htbp]
+  \centering
+  \caption{In-sample VSS and EVPI, realized differences, and solver statistics of the
+  risk-neutral MILP, as a share of deterministic profit, 363 test days. The upper bound
+  replaces the MILP incumbent by its best bound. The gaps are the final relative MIP gaps.}
+  \label{tab:vss}
+  \begin{tabular}{lccc}
+    \toprule
+    & All days & Nov--Feb & Mar--Oct \\
+    \midrule
+    VSS                                  & 0.26\% & 0.78\% & 0.13\% \\
+    VSS, upper bound                     & 0.36\% & 0.97\% & 0.20\% \\
+    EVPI                                 & 27.2\% & 53.5\% & 20.6\% \\
+    Realized, S $-$ D                    & $-0.78$\% & $+0.27$\% & $-1.05$\% \\
+    Realized, perfect foresight $-$ S    & 20.9\% & 51.2\% & 13.3\% \\
+    Days at the time limit               & 10     & 10     & 0      \\
+    Largest gap                          & 8.0\%  & 8.0\%  & 0.10\% \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The low VSS is not caused by the stopping rule. With the ordering constraints of
+Section~\ref{sec:formulation}, the risk-neutral MILP reached the 0.1\% gap on 353 of the 363
+days. The 10 other days are all in winter, and the largest final gap is 8.0\%. On the 353
+days solved to the gap, S earns 13~DKK per day less than D, and the difference is not
+significant ($p = 0.17$).
+
+\subsection{Risk aversion}
+
+The CVaR models use the same scenarios as S. Table~\ref{tab:cvar} shows the settings
+$\kappa = 0.5$ and $\kappa = 1$ on all 363 days, next to D and the risk-neutral S. The tail
+is measured by the realized CVaR at the same $\alpha$, computed over the 363 daily profits,
+by the mean of the 36 worst days, by the worst day and by the number of days with negative
+profit.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Risk-averse configurations on all 363 test days. Profit is total realized profit
+  relative to D and to the risk-neutral S. In-sample CVaR is the mean over the days of the
+  CVaR over that day's 100 scenarios. Realized CVaR is the CVaR at the given $\alpha$ over
+  the 363 realized daily profits. Both are in DKK per day. ``36 worst'' is the mean of the 36
+  worst days.}
+  \label{tab:cvar}
+  \small
+  \begin{tabular}{lccccccc}
+    \toprule
+    & \multicolumn{2}{c}{Profit relative to} & \multicolumn{2}{c}{CVaR (DKK)} & 36 worst & Worst day & Days \\
+    \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+    Strategy & D & S & In-sample & Realized & (DKK) & (DKK) & below 0 \\
+    \midrule
+    \multicolumn{8}{l}{$\alpha = 0.10$} \\
+    D                    & 1.000 & 1.008 & 326.7 & $-41.5$ & $-43.2$ & $-659$ & 14 \\
+    S, risk-neutral      & 0.992 & 1.000 & 316.2 & $-71.3$ & $-73.6$ & $-648$ & 18 \\
+    S, $\kappa = 0.5$    & 0.981 & 0.989 & 380.0 & $-35.0$ & $-36.8$ & $-618$ & 16 \\
+    S, $\kappa = 1$      & 0.864 & 0.871 & 442.9 & $-31.9$ & $-32.7$ & $-430$ & 12 \\
+    \midrule
+    \multicolumn{8}{l}{$\alpha = 0.20$} \\
+    D                    & 1.000 & 1.008 & 479.2 & 134.7 & $-43.2$ & $-659$ & 14 \\
+    S, risk-neutral      & 0.992 & 1.000 & 466.3 & 129.0 & $-73.6$ & $-648$ & 18 \\
+    S, $\kappa = 0.5$    & 0.989 & 0.997 & 503.6 & 139.3 & $-46.0$ & $-614$ & 18 \\
+    S, $\kappa = 1$      & 0.923 & 0.930 & 540.5 & 116.4 & $-18.3$ & $-559$ & 10 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The risk-neutral S has a worse tail than D. Its 36 worst days average $-73.6$~DKK against
+$-43.2$ for D, and it loses money on 18 days against 14. This fits with S using the battery
+more (Table~\ref{tab:battery-use}). The CVaR constraint removes most of this extra
+downside. With $\alpha = 0.10$ and $\kappa = 0.5$, profit falls by 1.1\% relative to S
+(DM $= -2.33$, $p = 0.02$), and the 36 worst days improve to $-36.8$~DKK, slightly better
+than D. With $\kappa = 1$, profit falls by 12.9\% and the tail improves only a little
+further, although the single worst day is much better ($-430$ against $-648$~DKK). With
+$\alpha = 0.20$, $\kappa = 0.5$ costs 0.3\% ($p = 0.45$) and raises the realized CVaR at 0.20
+from 129 to 139~DKK, a little above D. The setting $\kappa = 1$ costs 7.0\% and lowers this
+CVaR to 116~DKK, while the 36 worst days improve to $-18.3$~DKK.
+
+A mild constraint thus undoes the extra downside that S takes on compared with D, at a cost of
+about 1\% of profit, but its tail is only slightly better than D's. No configuration earns
+more than D, and none has a much better tail at the same profit. The
+tight setting $\kappa = 1$ protects the worst days but costs 7 to 13\% of profit. Both
+$\kappa = 1$ settings also earn significantly less than S and D ($p < 0.001$), and they are
+the hardest to solve: 12 to 17\% of their MILPs stopped at the 900~s limit, against 1 to 2\%
+for $\kappa = 0.5$.
+
+Figure~\ref{fig:daily-profit} shows the distribution of daily profit on the 121 days on which
+all six configurations were solved. The differences between the strategies are small next
+to the spread from day to day. For the strategies other than perfect foresight, the means
+differ by at most 173~DKK per day, while the middle half of the daily profits, from the 25th
+to the 75th percentile, is between 1,210 and 1,320~DKK wide. The mildest setting, $\kappa = 0.25$, behaves almost like the risk-neutral S: it
+earns 0.2\% less ($\alpha = 0.10$) and 0.3\% more ($\alpha = 0.20$), with a slightly better mean
+of the 12 worst days.
+
+\begin{figure}[!tbp]
+  \centering
+  \includegraphics[width=\textwidth]{daily_profit_by_strategy.pdf}
+  \caption{Realized daily profit on the 121 days on which all six CVaR configurations were
+  solved. Boxes run from the 25th to the 75th percentile, with the median as a line, and
+  whiskers from the 5th to the 95th percentile. The diamond is the mean and the cross the
+  mean of the 12 worst days. EV is left out, because its daily profit is almost the same as
+  that of S.}
+  \label{fig:daily-profit}
+\end{figure}
+
+On the 121 days the tail rests on only 12 days. There, $\kappa = 1$ at
+$\alpha = 0.10$ even seems to make the worst days worse than the
+risk-neutral S, the opposite of the result on all 363 days. The 121 days
+are therefore used only for $\kappa = 0.25$.
+
+In-sample, the models behave as designed: a higher $\kappa$ raises the in-sample CVaR in
+Table~\ref{tab:cvar}, and $\kappa = 0.5$ promises a better tail than D. On the actual prices
+the gain is much smaller. Figure~\ref{fig:tail} shows why, with the lower part of the
+distribution of realized daily profit, drawn as in \citet[Sec.\ 4.3]{conejo2010}. The
+setting $\kappa = 1$ cuts off the very worst days, but its bids are so cautious that the
+operator does not trade at all on 17 days at $\alpha = 0.10$ and 6 days at $\alpha = 0.20$.
+Above the worst few percent of days its curve lies to the left of that of S, so it gives up
+profit on ordinary weak days. The setting $\kappa = 0.5$ only trims the far end of the tail
+and otherwise follows S.
+
+\begin{figure}[!tbp]
+  \centering
+  \includegraphics[width=\textwidth]{profit_tail.pdf}
+  \caption{Lower quarter of the distribution of realized daily profit on all 363 test days.
+  Each panel compares one CVaR setting (thin line) with the risk-neutral S (thick line). Each
+  curve gives the share of days on which the strategy earned at most the profit on the
+  horizontal axis, so a curve further to the right has better bad days. The vertical step at
+  zero marks days on which the operator does not trade. D is left out, because its curve lies
+  almost on top of that of S.}
+  \label{fig:tail}
+\end{figure}
+
+The CVaR bids needed repair on a few days: 5 and 2 days for $\kappa = 1$ with
+$\alpha = 0.10$ and $0.20$, and one day for each $\kappa = 0.5$ setting. The total deviation
+is at most 0.15~MWh per configuration, and the net imbalance result lies between $-193$ and
+0~DKK. The risk-neutral bids never needed repair. One CVaR problem, $\alpha = 0.10$ and
+$\kappa = 1$ on 12 February 2025, failed the bid check twice and was replaced by the
+expected-value schedule (Appendix~\ref{app:impl}).
+
+% ==========================================================
+\newpage
+\section{Conclusion}
+\label{sec:conclusion}
+
+On the 363 test days from October 2024 to September 2025 the
+stochastic strategy performs no better than the deterministic one. It earns
+0.8\% less, and the difference is not significant ($p = 0.33$).
+
+The forecast and the scenarios did their part reasonably well. The
+daily recalibrated LightGBM forecast has a 28\% lower MAE than the
+naive forecast, and the scenarios have close to nominal coverage from
+March to October but are too narrow in winter. The price-dependent bids, which are
+the part the stochastic model adds, matter little. The model expects
+them to add 0.26\% of the deterministic profit. On the actual prices
+only 21 of 376 such bids cleared, and the stochastic strategy earned
+the same as the expected-value strategy on 350 of the 363 days. The
+stochastic and the deterministic strategy differ mainly through the
+scenario mean, which differs from the point forecast because the
+residuals are not centred. Its effect on profit changed sign between
+seasons and between the validation and the test year, and in winter
+also between the first and the final run (Section~\ref{sec:why-diff} and
+Appendix~\ref{app:first-run}).
+
+Risk aversion behaves as designed in-sample, but less so on the actual
+prices. The risk-neutral stochastic strategy has a worse tail than the
+deterministic one, with 18 days of negative profit against 14. A CVaR
+constraint with $\kappa = 0.5$ removes most of this extra downside at a
+cost of about 1\% of profit, but its tail is only slightly better than
+that of the deterministic strategy. The tightest setting,
+$\kappa = 1$, protects the worst days and costs 7 to 13\% of profit.
+
+Perfect foresight earns 20\% more than the deterministic strategy, and
+the in-sample EVPI is about 100 times the VSS. For this battery and
+this market, the gap to perfect foresight is far larger than anything the
+bidding model adds, so better forecasts have more potential than a more
+elaborate bidding model. This agrees with \citet{krishnamurthy2018}.
+With scenarios from their full forecasting pipeline, their stochastic
+model's day-ahead profit alone was below that of the deterministic
+benchmark, and part of their overall gain came from the real-time market,
+which our operator does not trade in.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+The results are based on one test year. The tests on daily profit are
+descriptive, the daily differences may not be stationary over a year
+with strong seasons, and the effect of the scenario mean did not carry
+over from one year to the next. A longer test period could change the
+sign of the small differences between the strategies, but hardly the
+size of the gap to perfect foresight.
+
+The forecast is only compared with a naive forecast, not with the LEAR
+and DNN models that \citet{lago2021} recommend as benchmarks. The
+scenarios are drawn from past errors without regard to season or price
+level, so they do not widen when prices become more volatile, and their
+mean is biased. A better scenario model could give the stochastic
+strategy more to work with.
+
+The common assumptions of Section~\ref{sec:overview} limit the results.
+In particular, the battery's duration is fixed at two hours and not varied, so the results do not
+show how the comparison changes for shorter or longer storage. Some of
+the MILPs stopped at the time limit: 10 of the 363 risk-neutral
+problems and 12 to 17\% of the problems with $\kappa = 1$. On the
+353 days where the risk-neutral problem reached the gap, S still earns
+slightly less than D (Section~\ref{sec:vss-results}), so the early stops
+do not explain the result.
+Finally, the test year had been seen once, in the first run, before the
+final settings were chosen. All changes were decided on the validation
+period, but the rule on centring was added with knowledge of the first result (Section~\ref{sec:scenarios}), so the test results are partly exploratory.
+
+\subsection{Further work}
+
+Several extensions follow from the results. The scenarios could be
+made conditional on the season and the price level, for example with
+quantile regression or a library weighted towards similar days, so that
+their width and mean follow the market. The operator could also
+trade in the intraday or balancing markets, as part of the gain of
+\citet{krishnamurthy2018} came from CAISO's real-time market, and
+degradation could be priced in. Since 1 October 2025 the day-ahead market clears in
+15-minute periods \citep{epex_15min}, so the model would have to be
+adapted to 96 periods a day. The same comparison could also be run on
+other bidding zones.
+The forecast could also be tested against the LEAR and DNN models
+of the benchmark of \citet{lago2021}, with their open-access Python
+toolbox, and their review points to other families of methods.
+
+\clearpage
+% ==========================================================
+\printbibliography[heading=bibintoc]
+% ==========================================================
+
+\appendix
+% Appendix pages are numbered per appendix: A-1, A-2, B-1, ...
+\clearpage
+\renewcommand{\thepage}{\thesection-\arabic{page}}
+
+% ==========================================================
+\setcounter{page}{1}
+\section{First run of the model}
+\label{app:first-run}
+% ==========================================================
+
+\paragraph{Note on the code.} As agreed with the supervisor, only the
+optimization code is handed in with the thesis: \texttt{battery\_models.py},
+which formulates the deterministic LP, the stochastic MILP with and without
+the CVaR constraint and the repair problem in Gurobi, and clears the bids at
+the actual prices and settles deviations at the imbalance price, and
+\texttt{optimization\_runs.py}, which uses these functions to compute every
+strategy for one test day. Both files read the parameter values from
+\texttt{config.py}, whose defaults are the settings of the first run; the
+settings of the final run are loaded from \texttt{final\_run\_config.json}.
+The full code,
+including data collection, forecasting and scenario generation, is available
+at \url{https://github.com/BoboBove/El-project}.
+
+The results in Sections~\ref{sec:forecast-results} and~\ref{sec:bidding-results} come from a
+second run of the whole pipeline. A first run on the same test year used other settings in
+four places (Table~\ref{tab:runs}). This appendix reports what that run found and why the
+settings were changed.
+
+\begin{table}[htbp]
+\centering
+\caption{The first and the final run. Everything not listed is the same in both.}
+\label{tab:runs}
+\footnotesize
+\begin{tabular}{@{}p{3.0cm}p{4.4cm}p{4.4cm}@{}}
+\toprule
+& First run & Final run \\
+\midrule
+Consumption inputs & Settlement data, published 9 to 15 days late & Real-time load, available at the deadline \\
+Residual library & Fixed, 1 Jan 2023 to 30 Sep 2024 & Rolling, from 1 Jul 2023 \\
+Bidding MILP & Without ordering constraints, 300~s for all MILPs & With ordering constraints, 300~s and 900~s \\
+CVaR configurations & All six on 121 days & All six on 121 days, $\kappa = 0.5$ and 1 on 363 days \\
+\midrule
+S relative to D & 0.972 ($p = 0.027$) & 0.992 ($p = 0.33$) \\
+S relative to D, Nov--Feb & 0.892 & 1.003 \\
+Bias of the scenario mean & $-30.2$~DKK/MWh & $-17.8$~DKK/MWh \\
+Risk-neutral days at the time limit & 72 & 10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{What the first run found.} The stochastic strategy earned 2.8\% less than D, and
+the difference was significant (DM $= -2.20$, $p = 0.027$). The expected-value strategy lost
+almost the same amount, so the loss came from the scenario mean and not from the
+price-dependent bids. The residuals in the fixed library had an hourly mean from
+$-70$~DKK/MWh in the hour from 14:00 to $+40$~DKK/MWh in the hour from 19:00. This tilt
+raised the number of full cycles from 1.77 to 2.08 per day, and 75\% of the loss fell in
+November to February, where the midday tilt had the opposite sign of the realized forecast
+error. As a diagnostic, the scenarios of each day were shifted so that their mean equalled
+the point forecast. With these scenarios S earned 0.25\% less than D, and most of that
+difference fell on days where the MILP had stopped at the time limit. The risk-averse
+configurations were solved on 121 days only, and their results were too noisy to support
+conclusions.
+
+\paragraph{Problems found after the first run.} Three problems came to light. First, the
+consumption inputs came from settlement data, which is published 9 to 15 days after the day
+\citep{energinet_settlement}, so the forecast used information an operator would not have had
+at the deadline. On 60 test days, replacing them with the real-time load did not change the
+accuracy measurably (MAE 171.0 against 172.1~DKK/MWh), but the inputs were not valid.
+Second, the residual library was chosen on CRPS alone, and CRPS hardly reacts to the bias of
+the scenario mean that drove the loss. Third, 72 of the 363 risk-neutral MILPs stopped at the
+time limit, most of them in winter, so incomplete solves and the season could not be told
+apart.
+
+\paragraph{How the settings were changed.} All changes were decided on the validation period
+before the second run touched the test year. The selection rules for the scenario design and
+the solver settings were committed to version control before the validation results they
+apply to were computed. The test year had been seen in the first run, and the rule on
+centring the scenarios was added with knowledge of its result
+(Section~\ref{sec:scenarios}). That rule kept the uncentred design. The first run is kept
+unchanged, and its outputs can be reproduced from the same code.
+
+\clearpage
+\setcounter{page}{1}
+% ==========================================================
+\section{Implementation details}
+\label{app:impl}
+% ==========================================================
+
+This appendix collects details of the scenario design, the solver
+and the settlement that are moved here from
+Sections~\ref{sec:scenarios} and~\ref{sec:formulation}.
+All data is public on Energi Data Service. The Python code for both
+runs and their outputs are on GitHub (Appendix~\ref{app:first-run}).
+
+\paragraph{Scenario variants.} We compare 24 variants on the validation
+period: four start dates of the library (1 July 2021, 1 July 2022,
+1 January 2023 and 1 July 2023), a fixed or a rolling library, and the
+three kinds of centring. Each variant is scored by the CRPS on the 273
+validation days with the same random draws. The variant with the lowest
+CRPS wins, variants within 1\% of it count as tied, and among tied
+variants the simplest is chosen, first by centring (none, mean, median),
+then by library (fixed, rolling) and finally by the lowest CRPS.
+
+\paragraph{Fixing the bids after solving.} Some parts of the bids do not
+affect any scenario profit: the quantity of a bid accepted in no
+scenario, and where a bid price sits between two neighbouring scenario
+prices. They still matter when the bids are cleared at the actual price,
+which can lie outside the scenarios. A purchase bid accepted in no
+scenario, for example, would still clear if the actual price fell below
+its bid price. A bid accepted in no scenario therefore gets quantity
+zero. A bid accepted in every scenario gets the price $+\infty$ for a
+purchase and $-\infty$ for a sale, so it is accepted whatever the actual
+price, like a quantity-only bid. Every other bid gets the price midway
+between the highest accepted and the lowest rejected scenario price for
+a purchase, and between the lowest accepted and the highest rejected for
+a sale. This also removes ties where the solver places a bid price
+exactly on a scenario price.
+
+\paragraph{Checking the bids.} After the bids are fixed, they are
+checked: cleared against each scenario, they must give the scenario
+profits the solver reports, to within 0.01~DKK. If the check fails, the
+problem is solved again with another random seed of the solver. If it
+fails again, the expected-value schedule is submitted as quantity-only
+bids instead and the day is marked, so that no day is missing from the
+comparison.
+
+\paragraph{The CVaR problems.} Early stops do not make the CVaR problems
+infeasible. $\mathrm{CVaR}^{\mathrm{RN}}$ and $\mathrm{CVaR}^{\max}$ are
+taken from the incumbents, and $\mathrm{CVaR}^{\max}$ is reached by a
+feasible set of bids, so $\theta(\kappa)$ never exceeds it. Each
+constrained problem also starts from two solutions
+\citep{gurobi_manual}: the risk-neutral bids and the bids that reach
+$\mathrm{CVaR}^{\max}$, which always satisfy the constraint. Each
+$\alpha$ needs an extra MILP for $\mathrm{CVaR}^{\max}$. We therefore
+first solved all six CVaR configurations on every third test day from
+1 October 2024, 121 days that cycle through all days of the week and all
+seasons, and then $\kappa = 0.5$ and $\kappa = 1$ for both values of
+$\alpha$ on the remaining 242 days. The order of the two parts and a
+deadline for the second were fixed before the run.
+
+\paragraph{Quarter-hourly imbalance prices.} From 13:00 on 4 March 2025
+the imbalance price is published per 15 minutes, matching the 15-minute
+imbalance settlement period \citep[Terminology]{esett_handbook}. For
+these hours we set $\lambda^{\mathrm{I}}_t$ to the average of the four
+quarter-hour prices. This is exact for our model: the schedule is
+hourly, so a deviation is spread evenly over the hour, and settling a
+quarter of it at each quarter-hour price gives the deviation times the
+average price. For the earlier hours only the hourly price is available,
+although the settlement period was already 15 minutes
+\citep[version history, v.\ 4.7]{esett_handbook}, so settling at the
+hourly price is an approximation there.
+
+\clearpage
+\setcounter{page}{1}
+% ==========================================================
+\section{Notation}
+\label{app:notation}
+% ==========================================================
+
+The symbols used in the optimization models are collected below. They
+are introduced in Section~\ref{sec:formulation}. All prices are in
+DKK/MWh and all energy quantities in MWh.
+
+{\small
+\begin{longtable}{@{}lp{11cm}@{}}
+\toprule
+Symbol & Description \\
+\midrule
+\endfirsthead
+\toprule
+Symbol & Description \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\multicolumn{2}{@{}l}{\textit{Sets and indices}} \\[2pt]
+$t \in \mathcal{T}$ & Hour of the delivery day, $\mathcal{T} = \{1, \dots, 24\}$. \\
+$s \in \mathcal{S}$ & Price scenario, $\mathcal{S} = \{1, \dots, S\}$ with $S = 100$. \\
+$d \in \mathcal{D}$ & Test day, $|\mathcal{D}| = 363$. \\
+$\mathcal{X}$ & Set of feasible battery dispatches $x = (c, y, e)$. \\[4pt]
+\multicolumn{2}{@{}l}{\textit{Prices and probabilities}} \\[2pt]
+$\lambda_t$ & Realized day-ahead price in hour $t$. \\
+$\hat{\lambda}_t$ & Point forecast of the price in hour $t$. \\
+$\lambda_{ts}$ & Price in hour $t$ in scenario $s$. \\
+$\vect{\lambda}_s$ & Price vector of scenario $s$, $(\lambda_{1s}, \dots, \lambda_{24s})$. \\
+$\pi_s$ & Probability of scenario $s$, $\pi_s = 1/S$. \\
+$\bar{\lambda}_t$ & Scenario mean, $\sum_s \pi_s \lambda_{ts}$. \\
+$\lambda^{\min}_t, \lambda^{\max}_t$ & Lowest and highest scenario price in hour $t$. \\
+$\lambda^{\mathrm{I}}_t$ & Realized DK1 imbalance price in hour $t$. \\[4pt]
+\multicolumn{2}{@{}l}{\textit{Battery and model constants}} \\[2pt]
+$\bar{P}$ & Power rating, 1~MW. \\
+$\bar{E}$ & Energy capacity, 2~MWh. \\
+$\eta^{\mathrm{c}}, \eta^{\mathrm{d}}$ & Charging and discharging efficiency, both 0.9. \\
+$e^{\mathrm{init}}$ & State of charge at the start of each day and lower bound at its end, 1~MWh. \\
+$M_t$ & Big-M constant in hour $t$, $\lambda^{\max}_t - \lambda^{\min}_t + \delta$. \\
+$\delta$ & Margin on the bid price range, 1~DKK/MWh. \\
+$\alpha$ & CVaR tail fraction, $\alpha \in \{0.10, 0.20\}$. \\
+$\kappa$ & Tightness of the CVaR constraint, $\kappa \in \{0, 0.25, 0.5, 1\}$. \\
+$\theta$ & CVaR threshold, set from $\kappa$ as $\theta(\kappa)$. \\
+$\epsilon$ & Tie-breaking weight in the repair problem, $10^{-4}$. \\[4pt]
+\multicolumn{2}{@{}l}{\textit{Decision variables}} \\[2pt]
+$c_t, y_t$ & Energy bought and sold in hour $t$, at the grid connection. \\
+$e_t$ & State of charge at the end of hour $t$. \\
+$q^{\mathrm{b}}_t, p^{\mathrm{b}}_t$ & Quantity and price of the purchase bid in hour $t$. \\
+$q^{\mathrm{s}}_t, p^{\mathrm{s}}_t$ & Quantity and price of the sale bid in hour $t$. \\
+$u_{ts}, v_{ts}$ & Binary; 1 if the purchase (sale) bid in hour $t$ is accepted in scenario $s$. \\
+$c_{ts}, y_{ts}, e_{ts}$ & Accepted purchase and sale, and state of charge, in hour $t$ in scenario $s$. \\
+$\zeta$ & Auxiliary variable in the CVaR constraint; its optimal values are not always unique, and the Value-at-Risk is the largest of them. \\
+$w_s$ & Shortfall of profit below $\zeta$ in scenario $s$. \\
+$g^+_t, g^-_t$ & Energy delivered beyond, and short of, the cleared position in hour $t$. \\[4pt]
+\multicolumn{2}{@{}l}{\textit{Profit and evaluation}} \\[2pt]
+$R(x, \mu)$ & Profit of decision $x$ at prices $\mu$. \\
+$R_s$ & Profit of the stochastic bids in scenario $s$. \\
+$\hat{c}_t, \hat{y}_t$ & Purchase and sale cleared at the realized price in hour $t$. \\
+$x^{\mathrm{D}}, x^{\mathrm{EV}}$ & Deterministic schedule from the point forecast and from the scenario mean. \\
+$z^{\mathrm{I}}, z^{\mathrm{B}}$ & Incumbent value and best bound of a MILP. \\
+$\Pi^{\mathrm{PF}}, \Pi^{\mathrm{D}}, \Pi^{\mathrm{EV}}, \Pi^{\mathrm{S}}$ & Realized profit of perfect foresight, deterministic, expected-value and stochastic strategies. \\
+$\mathrm{CVaR}^{\mathrm{RN}}$ & CVaR of the risk-neutral solution. \\
+$\mathrm{CVaR}^{\max}$ & Largest CVaR the solver found for a feasible set of bids. \\
+RP, WS, EEV & Recourse problem, wait-and-see and expected result of the EV solution. \\
+VSS, EVPI & Value of the stochastic solution and expected value of perfect information. \\
+\end{longtable}
+}
+
+
+\end{document}
